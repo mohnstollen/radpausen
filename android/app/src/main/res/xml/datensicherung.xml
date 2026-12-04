@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sicherung ab Android 12: Touren und Einstellungen ja, Offline-Karten nein (zu groß, neu ladbar) -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="external" path="karten/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="external" path="karten/" />
+    </device-transfer>
+</data-extraction-rules>

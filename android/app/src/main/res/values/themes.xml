@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Hell/dunkel folgt dem System; die WebView meldet das der Seite als prefers-color-scheme -->
+    <style name="Theme.Radpausen" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/hintergrund</item>
+        <item name="android:colorAccent">@color/gruen</item>
+    </style>
+</resources>

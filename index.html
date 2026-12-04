@@ -109,7 +109,7 @@ body.dragging #drop{display:grid}
       <ul id="emptycats"></ul>
       <p>Mit Kilometer, Abstand zur Strecke und ob bei deiner Ankunft geöffnet ist. Die Ortsdaten werden für die Strecke einmal geladen und funktionieren danach ohne Netz.</p>
       <p><label class="primary" for="file">📂 GPX-Datei öffnen</label></p>
-      <p class="mut small">Tipp: Auf Android die App installieren („Zum Startbildschirm hinzufügen“), dann kannst du GPX-Dateien direkt mit „Teilen → Radpausen“ öffnen.</p>
+      <p class="mut small" id="tipp">Tipp: Auf Android die App installieren („Zum Startbildschirm hinzufügen“), dann kannst du GPX-Dateien direkt mit „Teilen → Radpausen“ öffnen.</p>
     </div>
     <div id="tour" hidden>
       <div id="live" class="card" hidden></div>
@@ -142,6 +142,11 @@ body.dragging #drop{display:grid}
     <p class="small mut" style="margin:0 0 6px">Strecke mit den angezeigten Orten als Wegpunkte, z. B. für den Radcomputer.</p>
     <button type="button" class="ghost" id="export">GPX mit Orten speichern</button>
     <p class="small mut" style="margin:10px 0 0"><a href="bsc300.html">GPX per Bluetooth an den iGPSPORT BSC300 senden</a> – ohne Hersteller-App und Konto.</p>
+    <div id="ksec" hidden>
+      <h3>Offline-Karten</h3>
+      <p class="small mut" id="kinfo" style="margin:0 0 6px"></p>
+      <button type="button" class="ghost" id="kopen">Karten verwalten …</button>
+    </div>
     <h3>Ortsdaten</h3>
     <p class="small mut" id="datainfo" style="margin:0 0 6px"></p>
     <button type="button" class="ghost" id="purge">Gespeicherte Ortsdaten löschen</button>
@@ -157,7 +162,9 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem('rp.'+k);return v==null?d:JSON.parse(v)}catch{return d}},
   set(k,v){try{localStorage.setItem('rp.'+k,JSON.stringify(v));return true}catch{return false}}};
-const DATA=window.RP_DATA||'data/';
+// In der Android-App (android/) stellt die App window.RadpausenAndroid bereit, siehe Bruecke.kt
+const APP=window.RadpausenAndroid?(()=>{try{return JSON.parse(RadpausenAndroid.config())}catch{return null}})():null;
+const DATA=window.RP_DATA||(APP?APP.web+'data/':'data/');
 const DATA_CACHE='rp-data';
 
 /* Kategorien: Kürzel wie in scripts/build_data.py */
@@ -379,6 +386,7 @@ function render(){
     return `<li tabindex="0" data-i="${S.pois.indexOf(p)}" class="${past?'past':''}"><div class="km">${fmtKm(p.km)}${ahead}</div><div class="ic" style="--c:${CAT[p.c].c}" aria-hidden="true">${CAT[p.c].e}</div><div class="tx"><b>${esc(label(p))}</b>${sub?`<span>${esc(sub)}</span>`:''}<span>${line}</span>${hr?`<span class="${hr.cls}">${esc(hr.txt)}</span>`:''}</div></li>`;
   }).join(''):`<li class="mut" style="cursor:default">Keine Orte der gewählten Arten bis ${S.corr} m neben der Strecke.</li>`;
   drawMap();
+  window.rpNachRender?.();
 }
 function renderLive(vis){
   const el=$('#live');
@@ -432,6 +440,7 @@ function showOnMap(p){
 let watchId=null;
 function toggleLive(on){
   S.live=on;$('#locate').setAttribute('aria-pressed',on);
+  if(APP)RadpausenAndroid.wachHalten(on);
   if(on&&'geolocation' in navigator){
     watchId=navigator.geolocation.watchPosition(pos=>{
       S.me=[pos.coords.latitude,pos.coords.longitude];
@@ -538,17 +547,37 @@ function exportGpx(){
   const wpts=S.pois.filter(p=>S.cats[p.c]).map(p=>` <wpt lat="${p.lat}" lon="${p.lon}">\n  <name>${xml(label(p).slice(0,30))}</name>\n  <desc>${xml(`${CAT[p.c].l}${p.x?' · '+p.x:''} · km ${fmtKm(p.km)}${p.o?' · '+p.o:''}`)}</desc>\n  <type>${xml(CAT[p.c].l)}</type>\n </wpt>\n`).join('');
   const trk=t.pts.map(p=>`   <trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}">${isFinite(p[2])?`<ele>${p[2]}</ele>`:''}</trkpt>`).join('\n');
   const gpx=`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Radpausen" xmlns="http://www.topografix.com/GPX/1/1">\n <metadata><name>${xml(t.name)}</name><copyright author="OpenStreetMap-Mitwirkende"><license>https://opendatacommons.org/licenses/odbl/</license></copyright></metadata>\n${wpts} <trk>\n  <name>${xml(t.name)}</name>\n  <trkseg>\n${trk}\n  </trkseg>\n </trk>\n</gpx>\n`;
+  const fname=t.name.replace(/[\\/:*?"<>|]+/g,'_')+' - Radpausen.gpx';
+  if(APP){RadpausenAndroid.speichern(fname,gpx);return}
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([gpx],{type:'application/gpx+xml'}));
-  a.download=t.name.replace(/[\\/:*?"<>|]+/g,'_')+' - Radpausen.gpx';
+  a.download=fname;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
 $('#export').onclick=exportGpx;
 
+// … oder in der Android-App über „Öffnen mit“ / „Teilen“
+async function takeApp(){
+  let g=null;try{g=JSON.parse(RadpausenAndroid.gpx()||'null')}catch{}
+  if(!g)return false;
+  await openText(g.text,g.name);return true;
+}
+// Zurück-Taste der App: erst Dialoge und Popups schließen
+window.rpZurueck=()=>{
+  const d=[...document.querySelectorAll('dialog[open]')];
+  if(d.length){d.pop().close();return true}
+  if(map._popup&&map.hasLayer(map._popup)){map.closePopup();return true}
+  return false;
+};
+
 /* ---------- Start ---------- */
 (async()=>{
-  if('serviceWorker' in navigator&&!window.RP_NO_SW)navigator.serviceWorker.register('sw.js').catch(()=>{});
-  if(await takeShared())return;
+  if(APP){
+    $('#tipp').hidden=true;
+    window.rpGpxDa=takeApp;
+    document.head.append(Object.assign(document.createElement('script'),{src:'karten.js'}));
+  }else if('serviceWorker' in navigator&&!window.RP_NO_SW)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if(APP?await takeApp():await takeShared())return;
   const cur=LS.get('cur',null),x=LS.get('tours',[]).find(x=>x.id===cur);
   if(x)useTrack(prepTrack({id:x.id,name:x.name,pts:unpackPts(x.pts)}),false);
   else render();

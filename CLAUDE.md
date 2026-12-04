@@ -17,9 +17,28 @@ Oberfläche und Kommentare.
   hintere leere Felder fehlen; je Kachel `cc`/`st` (Land/Bundesland für Feiertage).
 - `scripts/build_data.py` – pyosmium, OSM → Kacheln. Kategorie-Regeln in `classify()`.
   Bei Änderungen `tests/fixtures/data` neu bauen (siehe README), CI vergleicht per `diff -r`.
-- `vendor/` – Leaflet und gebündeltes opening_hours.js (`scripts/vendor.sh`), offline nutzbar.
+- `vendor/` – Leaflet, MapLibre GL (+ maplibre-gl-leaflet) und gebündeltes opening_hours.js
+  (`scripts/vendor.sh`), offline nutzbar.
+
+## Android-App und Offline-Karten
+
+- `android/` – Gradle-Projekt (Kotlin, ohne Compose). `app/`: WebView lädt die Web-App aus den
+  Assets (Task `webApp` kopiert index.html, karten.js, vendor/ bei jedem Build) über
+  `https://appassets.androidplatform.net/`; Brücke `RadpausenAndroid` in `Bruecke.kt`
+  (index.html prüft `window.RadpausenAndroid` → `APP`); `Karten.kt` lädt Regionen per
+  DownloadManager nach `getExternalFilesDir("karten")`, prüft SHA-256; `/karte/{z}/{x}/{y}.pbf`
+  liefert Kacheln aus den PMTiles. `kern/`: reines Kotlin (PMTiles-Leser, Sammlung), JUnit-Tests
+  gegen `tests/fixtures/karte*`.
+- `karten.js` – nur in der App: Download-Dialog, Vorschlag beim ersten Start, Hinweis an der
+  Strecke, MapLibre-Stil (OpenMapTiles-Schema).
+- `scripts/build_karten.py` – Regionen = Blätter im Geofabrik-Verzeichnis, `pmtiles extract` je
+  Region, schreibt `karten.json`. Workflow `.github/workflows/karten.yml` (Planetiler, Release
+  `karten-<Datum>`); `pages.yml` übernimmt `karten.json` auf die Seite und baut die APK.
+- Testdaten: `tests/fixtures/make_karte.py` (→ `karte/`, `karte.pmtiles`, `karte-blaetter.pmtiles`),
+  `tests/fixtures/karten.json`; Browser-Tests mit nachgebildeter Brücke in `tests/android.spec.js`.
 
 ## Tests
 
 `npx playwright test` (Playwright 1.63, Chromium), ohne Netz: Daten aus `tests/fixtures/data`
 über `tests/server.js`, Kartenkacheln nachgebildet, Uhr fest (Montag 9.11.2026).
+`python3 -m unittest discover -s tests -p 'test_*.py'` (Kartenbau), `cd android && ./gradlew :kern:test`.
