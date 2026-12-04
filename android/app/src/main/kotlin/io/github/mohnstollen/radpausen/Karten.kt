@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
 class Karten private constructor(private val ctx: Context) {
     val ordner: File? = ctx.getExternalFilesDir(ORDNER)
     val sammlung = KartenSammlung(ordner ?: File(ctx.filesDir, ORDNER))
-    private val dm = ctx.getSystemService(DownloadManager::class.java)
+    private val dm = ctx.getSystemService(DownloadManager::class.java)!!
     private val prefs = ctx.getSharedPreferences("karten", Context.MODE_PRIVATE)
     private val pruefer = Executors.newSingleThreadExecutor()
     private val inPruefung: MutableSet<String> = ConcurrentHashMap.newKeySet()

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="gruen">#1F6F4A</color>
-    <!-- wie --bg und --card in index.html -->
+    <!-- wie die CSS-Variablen bg und card in index.html -->
     <color name="hintergrund">#F4F5F2</color>
     <color name="leiste">#FFFFFF</color>
 </resources>
