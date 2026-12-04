@@ -27,6 +27,7 @@ import os
 import subprocess
 import sys
 from collections import defaultdict
+from urllib.parse import urlparse
 
 from shapely.geometry import MultiPolygon, Polygon, mapping, shape
 
@@ -42,6 +43,18 @@ VEREINFACHEN = 0.01
 STELLEN = 3
 
 
+def auszug_pfad(url):
+    """Download-Adresse → Name des Auszugs wie in der Workflow-Variable EXTRACTS.
+
+    https://download.geofabrik.de/europe/germany/bremen/bremen-latest.osm.pbf → europe/germany/bremen
+    (ältere Form ohne eigenen Ordner: …/europe/germany/bremen-latest.osm.pbf)
+    """
+    teile = urlparse(url).path.strip('/').removesuffix('-latest.osm.pbf').split('/')
+    if len(teile) >= 2 and teile[-1] == teile[-2]:
+        teile.pop()
+    return '/'.join(teile)
+
+
 def regionen(index, auszuege):
     """Blatt-Regionen unter den Auszügen (z. B. "europe/germany") aus dem Geofabrik-Verzeichnis.
 
@@ -55,9 +68,8 @@ def regionen(index, auszuege):
 
     def finden(auszug):
         # Die IDs sind nicht immer der letzte Pfadteil – die Download-Adresse ist eindeutig
-        ende = f'/{auszug}-latest.osm.pbf'
         for gid, f in feats.items():
-            if f['properties'].get('urls', {}).get('pbf', '').endswith(ende):
+            if auszug_pfad(f['properties'].get('urls', {}).get('pbf', '')) == auszug.strip('/'):
                 return gid
         raise SystemExit(f'Auszug {auszug} nicht im Geofabrik-Verzeichnis gefunden')
 

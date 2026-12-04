@@ -18,8 +18,10 @@ GF = 'https://download.geofabrik.de/'
 
 
 def feat(gid, name, parent, pfad, geom):
+    # Geofabrik legt jeden Auszug in einen eigenen Ordner: europe/germany/bremen/bremen-latest.osm.pbf
     return {'type': 'Feature', 'geometry': geom,
-            'properties': {'id': gid, 'name': name, 'parent': parent, 'urls': {'pbf': f'{GF}{pfad}-latest.osm.pbf'}}}
+            'properties': {'id': gid, 'name': name, 'parent': parent,
+                           'urls': {'pbf': f'{GF}{pfad}/{pfad.split("/")[-1]}-latest.osm.pbf'}}}
 
 
 def rect(w, s, e, n):
@@ -58,6 +60,17 @@ class Regionen(unittest.TestCase):
     def test_mehrere_auszuege_und_auszug_ohne_unterteilung(self):
         r = build_karten.regionen(INDEX, ['europe/germany/berlin', 'europe/austria'])
         self.assertEqual([(x['id'], x['name'], x['pfad']) for x in r], [('berlin', 'Berlin', []), ('austria', 'Österreich', [])])
+
+    def test_auszug_pfad(self):
+        self.assertEqual(build_karten.auszug_pfad(f'{GF}europe/germany/bremen/bremen-latest.osm.pbf'), 'europe/germany/bremen')
+        self.assertEqual(build_karten.auszug_pfad(f'{GF}europe/germany/bremen-latest.osm.pbf'), 'europe/germany/bremen')
+        self.assertEqual(build_karten.auszug_pfad(f'{GF}europe/europe-latest.osm.pbf'), 'europe')
+        # Die ID kommt weiter aus dem Dateinamen
+        idx = {'type': 'FeatureCollection', 'features': [
+            {'type': 'Feature', 'geometry': rect(0, 0, 1, 1), 'properties': {
+                'id': 'us/alaska', 'name': 'Alaska', 'parent': None,
+                'urls': {'pbf': f'{GF}north-america/us/alaska-latest.osm.pbf'}}}]}
+        self.assertEqual([r['id'] for r in build_karten.regionen(idx, ['north-america/us/alaska'])], ['alaska'])
 
     def test_unbekannter_auszug(self):
         with self.assertRaises(SystemExit):

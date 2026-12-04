@@ -100,16 +100,6 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install --quiet shapely==2.2.0 pmtiles==3.8.1
 
-      # Wasserflächen der Meere, Seen-Mittellinien und Natural Earth (kleine Zoomstufen): ca. 1,3 GB,
-      # die Planetiler sonst bei jedem Lauf neu lädt
-      - name: Planetiler-Quellen aus dem Cache
-        if: steps.modus.outputs.modus != 'nichts'
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.W }}/data/sources
-          key: planetiler-quellen-${{ steps.modus.outputs.monat }}
-          restore-keys: planetiler-quellen-
-
       - name: OSM-Auszüge und Geofabrik-Verzeichnis laden
         if: steps.modus.outputs.modus != 'nichts'
         env:

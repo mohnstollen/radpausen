@@ -111,9 +111,17 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.event.repository.name }}
         run: |
-          # Ortsdaten und Kartenverzeichnis holt die App von der Seite dieses Repositorys
-          ./gradlew --no-daemon :kern:test :app:lintDebug :app:assembleDebug :app:assembleRelease \
-            -PversionCode="$NR" -PwebBase="https://${OWNER,,}.github.io/${REPO}/"
+          # Ortsdaten und Kartenverzeichnis holt die App von der Seite dieses Repositorys.
+          # Maven Central lehnt Runner manchmal ab (429) – dann bis zu zweimal neu versuchen
+          for versuch in 1 2 3; do
+            if ./gradlew --no-daemon :kern:test :app:lintDebug :app:assembleDebug :app:assembleRelease \
+                -PversionCode="$NR" -PwebBase="https://${OWNER,,}.github.io/${REPO}/" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+               [ "${PIPESTATUS[0]}" = 0 ]; then ok=1; break; fi
+            grep -q "status code 429\|Could not resolve\|Could not GET" "$RUNNER_TEMP/gradle.log" || exit 1
+            echo "::warning::Abhängigkeiten nicht erreichbar (Versuch $versuch) – neuer Versuch in 60 s"
+            sleep 60
+          done
+          [ "${ok:-}" = 1 ]
           ls -l app/build/outputs/apk/*/
 
       - uses: actions/upload-artifact@v7
