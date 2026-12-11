@@ -1,0 +1,195 @@
+name: Offline-Karten
+
+# Vektorkarten für die Android-App (android/): Planetiler baut aus dem OSM-Auszug eine Karte im
+# OpenMapTiles-Schema (Zoom 0–14), scripts/build_karten.py schneidet daraus je Region (Bundesland,
+# in Bayern, Baden-Württemberg und NRW Regierungsbezirk) eine PMTiles-Datei und schreibt das
+# Verzeichnis karten.json. Dateien und Verzeichnis kommen in ein Release „karten-<Datum>“; danach
+# wird die Seite neu gebaut, die karten.json von dort übernimmt (pages.yml).
+#
+# - Monatlich und per „Run workflow“ auf dem Standard-Branch: alle Regionen bauen und veröffentlichen.
+#   Ein Push auf den Standard-Branch baut nur, wenn es diesen Monat noch keinen Kartenstand gibt.
+# - Auf anderen Branches (Änderungen am Kartenbau oder Kartenstil): Probelauf mit einem kleinen
+#   Auszug (Bremen) samt Render-Test mit echten Kacheln (tests/karte-echt.spec.js). Ergebnis und
+#   Bildschirmfotos als Artefakt „karten-probe“ – veröffentlicht wird nichts.
+
+on:
+  schedule:
+    # Am 3. jedes Monats, 04:41 UTC (einen Tag nach den Ortsdaten)
+    - cron: '41 4 3 * *'
+  workflow_dispatch:
+    inputs:
+      auszuege:
+        description: 'Geofabrik-Auszüge, durch Leerzeichen getrennt (leer = EXTRACTS bzw. Probe-Auszug)'
+        type: string
+        default: ''
+  push:
+    paths:
+      - scripts/build_karten.py
+      - karten.js
+      - tests/karte-echt.spec.js
+      - .github/workflows/karten.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: karten-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+env:
+  # Wie in pages.yml: Geofabrik-Auszüge, deren Unterregionen zu Kartenregionen werden
+  EXTRACTS: europe/germany
+  PROBE: europe/germany/bremen
+  PLANETILER: 0.11.1
+  PMTILES: 1.31.2
+
+jobs:
+  karten:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      contents: write   # Release anlegen, alte Kartenstände löschen
+      actions: write    # danach die Seite neu bauen lassen
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Was ist zu tun?
+        id: modus
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STANDARD: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+          EREIGNIS: ${{ github.event_name }}
+          EINGABE: ${{ inputs.auszuege }}
+        run: |
+          monat=$(date -u +%Y-%m)
+          auszuege=""
+          if [ "$STANDARD" != true ]; then
+            modus=probe; auszuege="${EINGABE:-$PROBE}"
+          elif [ "$EREIGNIS" = push ] && gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | grep -q "^karten-$monat"; then
+            modus=nichts
+          else
+            modus=voll; auszuege="${EINGABE:-$EXTRACTS}"
+          fi
+          {
+            echo "modus=$modus"
+            echo "auszuege=$auszuege"
+            echo "version=$(date -u +%Y-%m-%d)"
+            echo "monat=$monat"
+          } >> "$GITHUB_OUTPUT"
+          echo "Modus **$modus** $auszuege" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Arbeitsordner (große Platte unter /mnt, wenn vorhanden)
+        if: steps.modus.outputs.modus != 'nichts'
+        run: |
+          if sudo mkdir -p /mnt/karten 2>/dev/null && sudo chown "$USER" /mnt/karten; then w=/mnt/karten; else w="$RUNNER_TEMP/karten"; mkdir -p "$w"; fi
+          echo "W=$w" >> "$GITHUB_ENV"
+          df -h "$w" "$GITHUB_WORKSPACE"
+
+      - uses: actions/setup-java@v5
+        if: steps.modus.outputs.modus != 'nichts'
+        with:
+          distribution: temurin
+          java-version: 25   # Planetiler 0.11 braucht Java 25
+
+      - name: Werkzeuge
+        if: steps.modus.outputs.modus != 'nichts'
+        run: |
+          curl -fsSL --retry 3 -o "$W/planetiler.jar" "https://github.com/onthegomap/planetiler/releases/download/v$PLANETILER/planetiler.jar"
+          curl -fsSL --retry 3 "https://github.com/protomaps/go-pmtiles/releases/download/v$PMTILES/go-pmtiles_${PMTILES}_Linux_x86_64.tar.gz" | tar xz -C "$W" pmtiles
+          "$W/pmtiles" version || true
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet shapely==2.2.0 pmtiles==3.8.1
+
+      - name: OSM-Auszüge und Geofabrik-Verzeichnis laden
+        if: steps.modus.outputs.modus != 'nichts'
+        env:
+          AUSZUEGE: ${{ steps.modus.outputs.auszuege }}
+        run: |
+          teile=()
+          for x in $AUSZUEGE; do
+            f="$W/${x//\//-}.osm.pbf"
+            curl -fsSL --retry 3 --retry-delay 10 -o "$f" "https://download.geofabrik.de/${x}-latest.osm.pbf"
+            ls -lh "$f"
+            teile+=("$f")
+          done
+          if [ "${#teile[@]}" -gt 1 ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends osmium-tool
+            osmium merge -O -o "$W/osm.pbf" "${teile[@]}"
+            rm "${teile[@]}"
+          else
+            mv "${teile[0]}" "$W/osm.pbf"
+          fi
+          curl -fsSL --retry 3 -o "$W/index-v1.json" https://download.geofabrik.de/index-v1.json
+
+      - name: Vektorkarte bauen (Planetiler)
+        if: steps.modus.outputs.modus != 'nichts'
+        working-directory: ${{ env.W }}
+        run: |
+          # Ohne Hausnummern und POIs (die Orte zeigt die App selbst), Namen nur deutsch/englisch.
+          # Halber Arbeitsspeicher für Java, der Rest bleibt dem Seitencache (--storage=mmap)
+          heap=$(( $(free -g | awk '/^Mem:/{print $2}') / 2 ))
+          java -Xmx${heap}g -jar planetiler.jar --osm-path=osm.pbf --output=karte.pmtiles --force --download \
+            --exclude-layers=housenumber,poi,aerodrome_label --languages=de,en --storage=mmap
+          rm -rf osm.pbf data/tmp
+          ls -lh karte.pmtiles
+          df -h .
+
+      - name: Regionen ausschneiden, Verzeichnis schreiben
+        if: steps.modus.outputs.modus != 'nichts'
+        env:
+          AUSZUEGE: ${{ steps.modus.outputs.auszuege }}
+          V: ${{ steps.modus.outputs.version }}
+        run: |
+          args=()
+          for x in $AUSZUEGE; do args+=(--auszug "$x"); done
+          .venv/bin/python scripts/build_karten.py --index "$W/index-v1.json" "${args[@]}" \
+            --karte "$W/karte.pmtiles" --pmtiles "$W/pmtiles" --aus "$W/aus" --version "$V" \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/karten-$V/"
+          rm "$W/karte.pmtiles"
+          ls -lh "$W/aus"
+          du -sh "$W/aus"
+
+      # ---------- Probelauf ----------
+      - uses: actions/setup-node@v7
+        if: steps.modus.outputs.modus == 'probe'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Probe – Kartenstil mit echten Kacheln
+        if: steps.modus.outputs.modus == 'probe'
+        run: |
+          id=$(.venv/bin/python -c 'import json,sys; print(json.load(open(sys.argv[1]))["regionen"][0]["id"])' "$W/aus/karten.json")
+          .venv/bin/python -c 'import sys; from pmtiles.convert import pmtiles_to_dir; pmtiles_to_dir(sys.argv[1], sys.argv[2])' "$W/aus/$id.pmtiles" "$W/aus/kacheln"
+          npm ci
+          npx playwright install --with-deps chromium
+          KARTE_ECHT="$W/aus" npx playwright test tests/karte-echt.spec.js --trace off --reporter=list
+          mkdir -p probe && cp "$W/aus/karten.json" "$W/aus/$id.pmtiles" probe/
+
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.modus.outputs.modus == 'probe'
+        with:
+          name: karten-probe
+          path: |
+            probe/
+            test-results/
+          retention-days: 7
+
+      # ---------- Veröffentlichen ----------
+      - name: Release anlegen, alte Kartenstände löschen, Seite neu bauen
+        if: steps.modus.outputs.modus == 'voll'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.modus.outputs.version }}
+          STANDARD_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          tag="karten-$V"
+          gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y 2>/dev/null || true
+          gh release create "$tag" "$W"/aus/*.pmtiles "$W/aus/karten.json" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest=false --title "Offline-Karten $V" \
+            --notes "Vektorkarten für die Radpausen-App, je Region eine PMTiles-Datei (OpenMapTiles-Schema, Zoom 0–14). Die App lädt sie über ⚙️ Einstellungen → Offline-Karten. Daten © OpenStreetMap-Mitwirkende (ODbL), Schema © OpenMapTiles."
+          # Die zwei neuesten Kartenstände bleiben, ältere werden gelöscht
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | grep '^karten-' | sort -r | tail -n +3 |
+            while read -r t; do gh release delete "$t" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y; done
+          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$STANDARD_BRANCH"

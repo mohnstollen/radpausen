@@ -5,8 +5,9 @@ Friedhöfe (meist mit Wasserhahn), Schutzhütten, Picknickplätze, Bänke, Fahrr
 Reparaturstationen – mit Kilometer, Abstand zur Strecke und ob bei deiner Ankunft geöffnet ist.
 
 Eine Web-App (PWA) ohne Build-Schritt: `index.html` mit Leaflet, offline-fähig, auf Android
-installierbar. Die Ortsdaten kommen aus OpenStreetMap und werden monatlich von GitHub Actions
-aufbereitet; es gibt keine Abfragen an Overpass oder kostenpflichtige Dienste.
+installierbar. Dazu eine **Android-App** mit herunterladbaren **Offline-Karten** (siehe unten). Die
+Ortsdaten kommen aus OpenStreetMap und werden monatlich von GitHub Actions aufbereitet; es gibt
+keine Abfragen an Overpass oder kostenpflichtige Dienste.
 
 ## Benutzung
 
@@ -21,6 +22,100 @@ aufbereitet; es gibt keine Abfragen an Overpass oder kostenpflichtige Dienste.
 - **📍 Unterwegs:** verfolgt den eigenen Standort auf der Strecke; Ankunftszeiten rechnen dann ab jetzt,
   vorbeigefahrene Orte werden ausgegraut, oben steht der Abstand zum nächsten Ort je Kategorie.
 - **Export:** Strecke plus angezeigte Orte als GPX-Wegpunkte, z. B. für den Radcomputer.
+
+## Android-App mit Offline-Karten
+
+Die App (`android/`) ist dieselbe Oberfläche wie die Web-App, eingepackt in eine WebView, plus
+Vektorkarten zum Herunterladen – ähnlich wie bei OsmAnd:
+
+- **Kleinteilige Regionen:** Bundesländer, in Bayern, Baden-Württemberg und Nordrhein-Westfalen die
+  Regierungsbezirke (also z. B. nur Mittelfranken statt ganz Bayern). Die Einteilung kommt aus dem
+  Geofabrik-Verzeichnis.
+- **Erster Start:** Die App fragt nach dem Standort und bietet die Region dazu an („In deiner Nähe:
+  Mittelfranken“ mit Größe und Download-Knopf). Ohne Standort öffnet sich die Liste aller Regionen.
+- **⚙️ Einstellungen → Offline-Karten → Karten verwalten:** Vorschläge (Standort, aktuelle Strecke),
+  installierte Karten mit Größe, Aktualisieren und Löschen, alle Regionen als Baum, freier Speicher,
+  „Nur über WLAN“. Die Downloads laufen über den Android-Download-Manager weiter, auch wenn die App
+  geschlossen ist, und werden per Prüfsumme kontrolliert.
+- **Strecke außerhalb der Karten:** Über der Liste erscheint „Offline-Karte fehlt für …“ mit
+  Download-Knopf. Beim Herunterladen einer Region werden auch deren Ortsdaten gespeichert.
+- **Karte:** Wo eine Offline-Karte liegt, zeichnet die App sie selbst (MapLibre GL, Radwege blau
+  gestrichelt, Feldwege braun, Pfade rot gepunktet); außerhalb bleibt die OSM-Karte aus dem Netz.
+- GPX aus anderen Apps öffnen (*Teilen → Radpausen* oder *Öffnen mit*), Export als Datei,
+  Bildschirm bleibt bei 📍 Unterwegs an. Der BSC300-Versand öffnet sich im Browser (Web Bluetooth
+  gibt es in der WebView nicht).
+
+**Installieren:** unter *Releases* die neueste `radpausen.apk` (Release „Radpausen 1.<Nr>“) laden und
+öffnen. Ohne Signaturschlüssel (siehe unten) gibt es die APK nur als Artefakt `radpausen-apk` der
+Workflow-Läufe – die Debug-APK daraus lässt sich installieren, aber nicht über eine Version aus
+einem anderen Lauf hinweg aktualisieren.
+
+### Routenplanung offline (mit BRouter)
+
+Die App plant Radrouten offline über die App [BRouter](https://github.com/abrensch/brouter)
+(F-Droid oder Play Store), die als Dienst im Hintergrund rechnet. Radpausen bringt keine eigene
+Routing-Engine und keine Routing-Daten mit.
+
+1. **BRouter installieren** und einmal öffnen: Speicherort wählen, dann im *Download Manager* die
+   Routing-Kacheln laden (5°×5°, für Mittelfranken `E10_N45`, ca. 200 MB).
+2. In Radpausen **🧭** (oben) oder „Route planen“ antippen, auf der Karte Start, Zwischenziele und
+   Ziel setzen. Punkte lassen sich verschieben, per Antippen entfernen, mit ↶ zurücknehmen, mit ⇅
+   umkehren; „📍 Start hier“ setzt den Start auf den Standort.
+3. **Profil:** Rennrad (`fastbike`), Trekking, Gravel, MTB – jeweils mit eigenen Schaltern unter
+   *Optionen*, z. B. „Ausgeschilderten Radrouten folgen“, „Wenig Verkehr“, „Wenig Höhenmeter“,
+   „Städte umfahren“, „Unbefestigte Wege bevorzugen“, „Keine Fähren“. Die Schalter setzen Variablen
+   des BRouter-Profils (`extraParams`), Profil und Schalter merkt sich die App.
+4. **Übernehmen** macht die Route zur aktuellen Strecke mit Orten entlang der Route, Export als GPX
+   usw. wie bei einer geladenen Strecke. „✏️ Route bearbeiten“ öffnet sie wieder in der Planung.
+
+Grenzen: Gibt es eine Routing-Kachel nicht, meldet die App, welche in BRouter fehlt. Ältere
+BRouter-Versionen kennen manche Schalter oder das Gravel-Profil nicht (dann wirken die Schalter
+nicht bzw. die App meldet das fehlende Profil). Im Browser gibt es die Planung nicht.
+
+### Offline-Karten bauen
+
+`.github/workflows/karten.yml` („Offline-Karten“, monatlich und per *Run workflow*):
+[Planetiler](https://github.com/onthegomap/planetiler) baut aus dem Geofabrik-Auszug eine Vektorkarte
+im OpenMapTiles-Schema (Zoom 0–14, ohne Hausnummern und POIs), `scripts/build_karten.py` schneidet
+mit `pmtiles extract` je Region eine PMTiles-Datei heraus und schreibt `karten.json` (Größe,
+Prüfsumme, vereinfachter Umriss). Alles landet in einem Release `karten-<Datum>`; die zwei neuesten
+bleiben. Danach baut der Workflow die Seite neu, die `karten.json` des neuesten Kartenstands
+mitveröffentlicht – dort sucht die App nach Karten und Updates.
+
+Auf anderen Branches macht der Workflow bei Änderungen am Kartenbau oder -stil einen Probelauf mit
+Bremen und prüft den Kartenstil mit echten Kacheln (`tests/karte-echt.spec.js`, Bildschirmfotos im
+Artefakt `karten-probe`). Weitere Länder: `EXTRACTS` in `karten.yml` ergänzen.
+
+### Signaturschlüssel (einmalig, für Releases mit Updates)
+
+```bash
+keytool -genkeypair -v -keystore radpausen.jks -alias radpausen -keyalg RSA -keysize 4096 -validity 20000
+```
+
+```bash
+base64 -w0 radpausen.jks | gh secret set ANDROID_KEYSTORE
+```
+
+```bash
+gh secret set ANDROID_KEYSTORE_PASSWORD
+```
+
+```bash
+gh secret set ANDROID_KEY_ALIAS --body radpausen
+```
+
+Ist das Schlüssel-Passwort ein anderes als das des Keystores, zusätzlich `ANDROID_KEY_PASSWORD`.
+Den Keystore gut aufheben: Ohne ihn lassen sich installierte Apps nicht mehr aktualisieren. Danach
+veröffentlicht „Tests, Ortsdaten und Seite“ auf dem Standard-Branch jede geänderte App als Release.
+
+### Lokal bauen
+
+```bash
+cd android && ./gradlew :kern:test :app:assembleDebug
+```
+
+Braucht JDK 17+ und das Android SDK (`ANDROID_HOME` oder `android/local.properties`). `kern/` (der
+PMTiles-Leser) ist reines Kotlin und lässt sich auch ohne SDK testen: `./gradlew :kern:test`.
 
 ## An den iGPSPORT BSC300 senden
 
@@ -39,8 +134,8 @@ Wegpunkte aus der GPX-Datei lassen sich versuchsweise mitsenden; ob der BSC300 s
 - Ortsdaten liegen als Kacheln von 0,1° × 0,1° (ca. 11 × 7 km) unter `data/t/`. Beim Öffnen einer
   Strecke lädt die App nur die Kacheln entlang der Strecke und speichert sie; danach geht es ohne Netz.
 - Kartenkacheln, die man sich angesehen hat, bleiben im Cache (bis 3.000 Stück). Ein gezieltes
-  Vorladen der Karte entlang der Strecke gibt es noch nicht – die Kachelserver von OpenStreetMap
-  erlauben das nicht, dafür braucht es einen anderen Kartenanbieter.
+  Vorladen der Karte entlang der Strecke gibt es in der Web-App nicht – die Kachelserver von
+  OpenStreetMap erlauben das nicht. Ganze Regionen offline gibt es in der Android-App.
 
 ## Ortsdaten
 
@@ -71,10 +166,19 @@ pip install -r scripts/requirements.txt
 python3 scripts/build_data.py tests/fixtures/sample.osm tests/fixtures/data --version 2026-11-01
 ```
 
-`scripts/vendor.sh` erzeugt `vendor/` neu (Leaflet, opening_hours.js), `scripts/make_icons.py` die Symbole.
+`tests/fixtures/make_karte.py` baut die kleine Test-Vektorkarte (ausgedachte Objekte im
+OpenMapTiles-Schema) für die Tests der Android-Teile, `tests/fixtures/karten.json` ist ein
+Kartenverzeichnis dazu. Tests des Kartenbaus: `python3 -m unittest discover -s tests -p 'test_*.py'`.
+
+`scripts/vendor.sh` erzeugt `vendor/` neu (Leaflet, MapLibre GL, opening_hours.js),
+`scripts/make_icons.py` die Symbole (auch die der Android-App).
 
 ## Daten und Lizenzen
 
 - Orte und Karte: © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), ODbL
-- [Leaflet](https://leafletjs.com) (BSD-2-Clause), [opening_hours.js](https://github.com/opening-hours/opening_hours.js)
+- Routenplanung: [BRouter](https://github.com/abrensch/brouter) als eigene App (MIT), Radpausen nutzt
+  nur dessen Dienst-Schnittstelle (AIDL)
+- Offline-Karten: Schema © [OpenMapTiles](https://openmaptiles.org) (BSD-3/CC-BY), gebaut mit Planetiler
+- [Leaflet](https://leafletjs.com) (BSD-2-Clause), [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause)
+  mit maplibre-gl-leaflet (ISC), [opening_hours.js](https://github.com/opening-hours/opening_hours.js)
   (LGPL-3.0, gebündelt mit suncalc und i18next) – Lizenztexte in `vendor/`

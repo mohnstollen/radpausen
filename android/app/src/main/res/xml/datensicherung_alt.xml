@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sicherung bis Android 11 -->
+<full-backup-content>
+    <exclude domain="external" path="karten" />
+</full-backup-content>

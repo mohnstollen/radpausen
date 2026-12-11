@@ -1,6 +1,9 @@
 name: Tests, Ortsdaten und Seite
 
 # 1. test:   Browser-Tests der App und Test der Datenaufbereitung (immer, auf jedem Branch)
+#    android: Android-App bauen (android/, immer). Mit Signaturschlüssel in den Secrets (siehe
+#            README) wird auf dem Standard-Branch jede geänderte App als Release „app-1.<Nr>“
+#            veröffentlicht.
 # 2. build:  Ortsdaten aus OpenStreetMap bauen und zusammen mit der App als Seite packen
 #            (nur auf dem Standard-Branch). Die Ortsdaten werden je Monat einmal gebaut und
 #            dazwischen aus dem Actions-Cache genommen; „Run workflow“ mit „rebuild“ erzwingt
@@ -48,6 +51,9 @@ jobs:
           # Die Testdaten im Repository müssen zum Skript passen
           diff -r /tmp/testdata tests/fixtures/data
 
+      - name: Kartenbau testen
+        run: .venv/bin/python -m unittest discover -s tests -p 'test_*.py' -v
+
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -67,6 +73,92 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write   # Release der signierten APK (nur Standard-Branch)
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # mit Tags: Hat sich seit der letzten App-Version etwas geändert?
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Signaturschlüssel
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE" ]; then
+            echo "$ANDROID_KEYSTORE" | base64 -d > "$RUNNER_TEMP/radpausen.jks"
+            echo "RP_KEYSTORE=$RUNNER_TEMP/radpausen.jks" >> "$GITHUB_ENV"
+          else
+            echo "Kein Signaturschlüssel (Secret ANDROID_KEYSTORE): nur Debug-APK und unsignierte Release-APK" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Kern testen, App prüfen und bauen
+        working-directory: android
+        env:
+          RP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          NR: ${{ github.run_number }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          # Ortsdaten und Kartenverzeichnis holt die App von der Seite dieses Repositorys.
+          # Maven Central lehnt Runner manchmal ab (429) – dann bis zu zweimal neu versuchen
+          for versuch in 1 2 3; do
+            if ./gradlew --no-daemon :kern:test :app:lintDebug :app:assembleDebug :app:assembleRelease \
+                -PversionCode="$NR" -PwebBase="https://${OWNER,,}.github.io/${REPO}/" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+               [ "${PIPESTATUS[0]}" = 0 ]; then ok=1; break; fi
+            grep -q "status code 429\|Could not resolve\|Could not GET" "$RUNNER_TEMP/gradle.log" || exit 1
+            echo "::warning::Abhängigkeiten nicht erreichbar (Versuch $versuch) – neuer Versuch in 60 s"
+            sleep 60
+          done
+          [ "${ok:-}" = 1 ]
+          ls -l app/build/outputs/apk/*/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: radpausen-apk
+          path: android/app/build/outputs/apk/*/*.apk
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: android-berichte
+          path: |
+            android/app/build/reports/
+            android/kern/build/reports/
+          retention-days: 7
+
+      - name: Neue App-Version veröffentlichen
+        if: env.RP_KEYSTORE != '' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NR: ${{ github.run_number }}
+        run: |
+          # Nur wenn sich seit der letzten App-Version etwas an der App geändert hat
+          teile=(android index.html karten.js icon-192.png vendor)
+          letzte=$(git tag --list 'app-*' --sort=-v:refname | head -1)
+          if [ -n "$letzte" ] && git diff --quiet "$letzte" HEAD -- "${teile[@]}"; then
+            echo "Keine Änderung an der App seit $letzte"; exit 0
+          fi
+          cp android/app/build/outputs/apk/release/app-release.apk radpausen.apk
+          {
+            echo "Android-App: **radpausen.apk** herunterladen und installieren (beim ersten Mal „Installieren aus unbekannten Quellen“ erlauben). Updates einfach darüber installieren."
+            echo
+            if [ -n "$letzte" ]; then echo "Änderungen seit $letzte:"; git log --format='- %s' "$letzte..HEAD" -- "${teile[@]}"; fi
+          } > notes.md
+          gh release create "app-1.$NR" radpausen.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --latest --title "Radpausen 1.$NR" --notes-file notes.md
 
   build:
     needs: test
@@ -141,6 +233,19 @@ jobs:
           # Neue App-Version → Service Worker lädt die App neu
           sed -i "s/rp-shell-v1/rp-shell-${GITHUB_SHA::8}/" _site/sw.js
           du -sh _site
+
+      # Verzeichnis der Offline-Karten für die Android-App (Workflow „Offline-Karten“)
+      - name: Kartenverzeichnis vom neuesten Kartenstand
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[].tag_name|select(startswith("karten-"))]|sort|last // empty')
+          if [ -n "$tag" ]; then
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern karten.json --dir _site
+            echo "Offline-Karten: $tag" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Noch keine Offline-Karten – Workflow „Offline-Karten“ starten" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - uses: actions/upload-pages-artifact@v5
         with:

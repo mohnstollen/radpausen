@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
-"""Zeichnet die App-Symbole (Fahrrad mit Brezel-Sprechblase) – Aufruf aus dem Repository-Wurzelordner."""
+"""Zeichnet die App-Symbole (Fahrrad mit Brezel-Sprechblase) – Aufruf aus dem Repository-Wurzelordner.
+
+Auch die Symbole der Android-App (android/app/src/main/res/mipmap-*).
+"""
+import os
+
 from PIL import Image, ImageDraw
 
 GREEN, WHITE, GOLD = (31, 111, 74), (255, 255, 255), (240, 194, 123)
 
 
-def draw(size, scale, rounded):
+def draw(size, scale, rounded, bg=True):
     s = 4  # Supersampling für glatte Kanten
     W = size * s
     im = Image.new('RGBA', (W, W), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    if rounded:
+    if not bg:
+        pass
+    elif rounded:
         d.rounded_rectangle((0, 0, W - 1, W - 1), radius=int(W * 0.22), fill=GREEN)
     else:
         d.rectangle((0, 0, W, W), fill=GREEN)
@@ -41,3 +48,10 @@ draw(192, 78, True).save('icon-192.png')
 draw(512, 78, True).save('icon-512.png')
 draw(512, 58, False).save('icon-maskable-512.png')
 Image.new('RGB', (256, 256), (232, 236, 228)).save('tests/fixtures/tile.png')
+
+# Android: klassisches Symbol je Dichte und adaptives Symbol (Vordergrund auf grüner Fläche, 108 dp)
+RES = 'android/app/src/main/res'
+for name, f in (('mdpi', 1), ('hdpi', 1.5), ('xhdpi', 2), ('xxhdpi', 3), ('xxxhdpi', 4)):
+    os.makedirs(f'{RES}/mipmap-{name}', exist_ok=True)
+    draw(int(48 * f), 78, True).save(f'{RES}/mipmap-{name}/ic_launcher.png')
+    draw(int(108 * f), 50, False, bg=False).save(f'{RES}/mipmap-{name}/ic_launcher_vordergrund.png')
