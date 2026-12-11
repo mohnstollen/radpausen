@@ -54,7 +54,7 @@ const AUTONAME=/^(Rennrad|Trekking|Gravel|MTB)-Route [\d.,]+ km$/;
 // Gewähltes Profil und Schalter je Profil bleiben gespeichert
 const E=Object.assign({profil:'trekking',an:{}},LS.get('routing',{}));
 if(!PROFILE[E.profil])E.profil='trekking';
-const P={aktiv:false,punkte:[],id:null,name:null,route:null,fehler:null,rechnet:false,auftrag:null,hinweis:'',veraendert:false};
+const P={aktiv:false,punkte:[],id:null,name:null,route:null,fehler:null,rechnet:false,auftrag:null,hinweis:'',veraendert:false,verlauf:[]};
 let dienst={installiert:true},warte=null,klickTimer=null,nr=0;
 
 const stand=pr=>Object.fromEntries(PROFILE[pr].sch.map(s=>[s[0],E.an[pr]?.[s[0]]??s[5]]));
@@ -91,7 +91,7 @@ $('main').insertAdjacentHTML('beforeend',`<div id="plan" hidden role="region" ar
   <div id="pinfo" role="status" aria-live="polite"></div>
   <div class="pakt">
     <button type="button" class="ghost" id="phier" title="Start an meinem Standort">📍 Start hier</button>
-    <button type="button" class="ghost" id="pzurueck" aria-label="Letzten Punkt entfernen" title="Letzten Punkt entfernen">↶</button>
+    <button type="button" class="ghost" id="pzurueck" aria-label="Rückgängig" title="Rückgängig">↶</button>
     <button type="button" class="ghost" id="pumkehren" aria-label="Richtung umkehren" title="Richtung umkehren">⇅</button>
     <button type="button" class="ghost" id="pabbr">Abbrechen</button>
     <button type="button" class="primary" id="pok" disabled>Übernehmen</button>
@@ -122,11 +122,11 @@ function infoZeigen(){
   else if(P.rechnet&&!r)h='Route wird berechnet …';
   if(r&&(!f||!dienst.installiert)){
     const z=`<b>${fmtKm(r.km)} km</b>${r.up?` · ↑ ${r.up.toLocaleString('de-DE')} Hm`:''} · ${esc(PROFILE[E.profil].l)}${P.rechnet?' <span class="mut">· wird neu berechnet …</span>':''}`;
-    h=dienst.installiert?`<div>${z}</div><div class="mut small">Weitere Punkte antippen für Zwischenziele.</div>`:h;
+    h=dienst.installiert?`<div>${z}</div><div class="mut small">Auf die Route tippen: Zwischenziel einfügen · daneben: Route verlängern. Punkte lassen sich verschieben.</div>`:h;
   }
   el.innerHTML=h;
   $('#pok').disabled=!r||P.rechnet||!!f;
-  $('#pzurueck').disabled=!P.punkte.length;
+  $('#pzurueck').disabled=!P.verlauf.length;
   $('#pumkehren').disabled=P.punkte.length<2;
 }
 
@@ -134,16 +134,26 @@ function infoZeigen(){
 const lage=L.layerGroup();
 function zeichnen(){
   lage.clearLayers();
-  if(P.route)L.polyline(P.route.pts.map(p=>[p[0],p[1]]),{color:'#2f7bf5',weight:5,opacity:P.rechnet?.45:.9,dashArray:P.rechnet?'6 8':null,interactive:false}).addTo(lage);
+  if(P.route){
+    const ll=P.route.pts.map(p=>[p[0],p[1]]);
+    L.polyline(ll,{color:'#2f7bf5',weight:5,opacity:P.rechnet?.45:.9,dashArray:P.rechnet?'6 8':null,interactive:false}).addTo(lage);
+    // Unsichtbare, breite Linie darüber: Antippen fügt an dieser Stelle ein Zwischenziel ein
+    if(!P.rechnet&&P.punkte.length>=2){
+      const t=L.polyline(ll,{weight:30,opacity:0,bubblingMouseEvents:false,className:'ptreffer'});
+      t.on('click',e=>{clearTimeout(klickTimer);klickTimer=setTimeout(()=>einfuegen(e.latlng),280)});
+      t.on('dblclick',e=>{clearTimeout(klickTimer);map.setZoomAround(e.containerPoint,map.getZoom()+1)});
+      t.addTo(lage);
+    }
+  }
   const n=P.punkte.length;
   P.punkte.forEach((p,i)=>{
     const art=i===0?'s':i===n-1&&n>1?'z':'',txt=i===0?'S':i===n-1&&n>1?'Z':String(i);
     const name=i===0?'Start':i===n-1&&n>1?'Ziel':'Zwischenziel '+i;
     const mk=L.marker(p,{draggable:true,keyboard:false,title:name,zIndexOffset:2000,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="wp ${art}">${txt}</div>`})});
-    mk.on('dragend',()=>{const ll=mk.getLatLng();P.punkte[i]=[ll.lat,ll.lng];geaendert()});
+    mk.on('dragend',()=>{const ll=mk.getLatLng();sichern();P.punkte[i]=[ll.lat,ll.lng];geaendert()});
     const d=document.createElement('div');
     d.innerHTML=`<b>${esc(name)}</b><div class="acts" style="margin-top:6px"><button type="button" class="ghost">Punkt entfernen</button></div>`;
-    d.querySelector('button').onclick=()=>{map.closePopup();P.punkte.splice(i,1);geaendert()};
+    d.querySelector('button').onclick=()=>{map.closePopup();sichern();P.punkte.splice(i,1);geaendert()};
     mk.bindPopup(d).addTo(lage);
   });
 }
@@ -151,9 +161,34 @@ function zeichnen(){
 map.on('click',e=>{
   if(!P.aktiv)return;
   clearTimeout(klickTimer);
-  klickTimer=setTimeout(()=>{P.punkte.push([e.latlng.lat,e.latlng.lng]);P.hinweis='';geaendert()},280);
+  klickTimer=setTimeout(()=>{sichern();P.punkte.push([e.latlng.lat,e.latlng.lng]);P.hinweis='';geaendert()},280);
 });
 map.on('dblclick',()=>clearTimeout(klickTimer));
+/** Stand der Punkte für „Rückgängig“ merken (vor jeder Änderung) */
+function sichern(){P.verlauf.push(P.punkte.map(q=>[q[0],q[1]]));if(P.verlauf.length>100)P.verlauf.shift()}
+/**
+ * Zwischenziel an der angetippten Stelle der Route einfügen: Wo auf der Route (als Abschnitt i + Anteil)
+ * liegt der Tipp, wo liegen die Punkte? Der neue Punkt kommt hinter den letzten Punkt davor.
+ */
+function einfuegen(ll){
+  const r=P.route,n=P.punkte.length;if(!P.aktiv||!r||P.rechnet||n<2)return;
+  const pts=r.pts,c=Math.cos(ll.lat*Math.PI/180);
+  const xy=p=>[p[1]*c,p[0]];
+  // Lage eines Punkts auf der Route: nächster Abschnitt ab Abschnitt „von“ → Abschnitt + Anteil
+  const aufRoute=(q,von=0)=>{
+    const [qx,qy]=xy(q);let best=von,bd=Infinity;
+    for(let i=von;i<pts.length-1;i++){
+      const [ax,ay]=xy(pts[i]),[bx,by]=xy(pts[i+1]),dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;
+      const t=l?Math.max(0,Math.min(1,((qx-ax)*dx+(qy-ay)*dy)/l)):0,ex=ax+t*dx-qx,ey=ay+t*dy-qy,d=ex*ex+ey*ey;
+      if(d<bd){bd=d;best=i+t}
+    }
+    return best;
+  };
+  const hier=aufRoute([ll.lat,ll.lng]);
+  let k=0,von=0;
+  for(let j=1;j<n-1;j++){const w=aufRoute(P.punkte[j],Math.floor(von));von=w;if(w<=hier)k=j}
+  sichern();P.punkte.splice(k+1,0,[ll.lat,ll.lng]);P.hinweis='';geaendert();
+}
 
 /* ---------- Rechnen ---------- */
 function geaendert(vomNutzer=true){
@@ -210,7 +245,7 @@ function fehlerText(r){
 function starten(bearbeiten){
   if(P.aktiv)return;
   dienstPruefen();
-  Object.assign(P,{aktiv:true,punkte:[],id:null,name:null,route:null,fehler:null,rechnet:false,auftrag:null,hinweis:'',veraendert:false});
+  Object.assign(P,{aktiv:true,punkte:[],id:null,name:null,route:null,fehler:null,rechnet:false,auftrag:null,hinweis:'',veraendert:false,verlauf:[]});
   const pl=bearbeiten&&S.track&&LS.get('plaene',{})[S.track.id];
   if(pl){
     P.punkte=pl.p.map(q=>[q[0],q[1]]);P.id=S.track.id;P.name=S.track.name;
@@ -263,7 +298,7 @@ function startHier(){
   navigator.geolocation.getCurrentPosition(pos=>{
     P.hinweis='';if(!P.aktiv)return;
     const p=[pos.coords.latitude,pos.coords.longitude];
-    P.punkte.unshift(p);
+    sichern();P.punkte.unshift(p);
     if(P.punkte.length===1)map.setView(p,Math.max(map.getZoom(),13));
     geaendert();
   },e=>{P.hinweis='Standort nicht verfügbar'+(e.code===1?': keine Berechtigung':'');infoZeigen()},{enableHighAccuracy:true,timeout:20000,maximumAge:60000});
@@ -277,8 +312,8 @@ $('#plan').addEventListener('click',e=>{
   if(b.dataset.a==='brouter'){A.brouterOeffnen();return}
   switch(b.id){
     case 'phier':startHier();break;
-    case 'pzurueck':P.punkte.pop();geaendert();break;
-    case 'pumkehren':P.punkte.reverse();geaendert();break;
+    case 'pzurueck':if(P.verlauf.length){P.punkte=P.verlauf.pop();geaendert()}break;
+    case 'pumkehren':sichern();P.punkte.reverse();geaendert();break;
     case 'pabbr':abbrechen();break;
     case 'pok':uebernehmen();break;
   }
