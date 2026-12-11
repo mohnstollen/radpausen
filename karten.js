@@ -12,7 +12,8 @@
 (()=>{
 const A=window.RadpausenAndroid;
 const KATALOG=APP.web+'karten.json',KCACHE='rp-karten';
-let K=null,Z={installiert:[],laden:[],fehler:[],frei:0},Zs='',poll=null,gl=null,instSig='';
+const NOCH_KEINE='Auf dem Server liegen noch keine Offline-Karten – der Kartenbau ist noch nicht gelaufen. Bitte später noch einmal schauen.';
+let K=null,kFehlt=false,Z={installiert:[],laden:[],fehler:[],frei:0},Zs='',poll=null,gl=null,instSig='';
 
 /* ---------- Zustand und Verzeichnis ---------- */
 function zustand(){
@@ -25,6 +26,7 @@ async function katalog(neu){
   let c=null;try{c=await caches.open(KCACHE)}catch{}
   try{
     const r=await fetch(KATALOG,{cache:'no-cache'});
+    kFehlt=r.status===404; // Seite erreichbar, aber noch kein Kartenstand veröffentlicht
     if(r.ok){const k=await r.clone().json();if(c)await c.put(KATALOG,r);return K=k}
   }catch{}
   try{const hit=c&&await c.match(KATALOG);if(hit)return K=await hit.json()}catch{}
@@ -199,7 +201,7 @@ $('#dlgStart').addEventListener('click',klick);
 $('#kwlan').onchange=e=>LS.set('kwlan',e.target.checked);
 
 function baum(){
-  if(!K){$('#kbaum').innerHTML='<p class="mut small">Das Kartenverzeichnis ist gerade nicht erreichbar (ohne Netz?).</p>';return}
+  if(!K){$('#kbaum').innerHTML=`<p class="mut small">${kFehlt?NOCH_KEINE:'Das Kartenverzeichnis ist gerade nicht erreichbar (ohne Netz?).'}</p>`;return}
   const wurzel={k:new Map(),r:[]};
   for(const r of K.regionen){let n=wurzel;for(const p of r.pfad||[]){if(!n.k.has(p))n.k.set(p,{k:new Map(),r:[]});n=n.k.get(p)}n.r.push(r)}
   const zahl=n=>n.r.length+[...n.k.values()].reduce((a,c)=>a+zahl(c),0);
@@ -259,7 +261,7 @@ async function ersterStart(){
   if(LS.get('kstart',false)||Z.installiert.length||Z.laden.length)return;
   const d=$('#dlgStart');d.showModal();
   const [k,p]=await Promise.all([katalog(),standort()]);
-  if(!k){$('#sinhalt').innerHTML='<p>Das Kartenverzeichnis ist gerade nicht erreichbar. Mit Internet wird es beim nächsten Start wieder angeboten.</p>';return}
+  if(!k){$('#sinhalt').innerHTML=`<p>${kFehlt?NOCH_KEINE+' Sobald es welche gibt, bietet die App sie beim Start an.':'Das Kartenverzeichnis ist gerade nicht erreichbar. Mit Internet wird es beim nächsten Start wieder angeboten.'}</p>`;return}
   // Einmal angeboten reicht – gleich merken, nicht erst beim Schließen (die App kann vorher enden)
   LS.set('kstart',true);
   startRegion=p&&regionBei(p[0],p[1]);

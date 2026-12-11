@@ -37,7 +37,7 @@ async function start(page,o={}){
   page.on('console',m=>{if(/Offline-Karte/.test(m.text()))warn.push(m.text())});
   await page.clock.install({time:new Date('2026-11-09T08:00:00+01:00')});
   await page.route('https://tile.openstreetmap.org/**',r=>r.fulfill({path:FX('tile.png'),headers:{'access-control-allow-origin':'*'}}));
-  await page.route('**/karten.json',r=>r.fulfill({path:FX('karten.json'),headers:{'content-type':'application/json'}}));
+  await page.route('**/karten.json',r=>o.ohneKatalog?r.fulfill({status:404,body:'Not Found'}):r.fulfill({path:FX('karten.json'),headers:{'content-type':'application/json'}}));
   // Kacheln holt MapLibre aus einem Web Worker – deshalb am Kontext abfangen
   await page.context().route('**/karte/**',r=>{
     const m=new URL(r.request().url()).pathname.match(/\/karte\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
@@ -117,6 +117,14 @@ test('Ohne Standort: Hinweis und Auswahl aus allen Regionen',async({page})=>{
   await expect(k.locator('#kinst')).toBeHidden();
   await k.getByRole('button',{name:'Fertig'}).click();
   expect(await page.evaluate(()=>localStorage.getItem('rp.kstart'))).toBe('true');
+});
+
+test('Noch kein Kartenstand auf dem Server: verständlicher Hinweis statt „ohne Netz“',async({page})=>{
+  await start(page,{ohneKatalog:true});
+  await expect(page.locator('#dlgStart')).toBeVisible();
+  await expect(page.locator('#sinhalt')).toContainText('noch keine Offline-Karten');
+  // Beim nächsten Start (wenn es Karten gibt) wird wieder angeboten
+  expect(await page.evaluate(()=>localStorage.getItem('rp.kstart'))).toBeNull();
 });
 
 test('Strecke durch zwei Regionen: fehlende Offline-Karten werden angezeigt und geladen',async({page})=>{
