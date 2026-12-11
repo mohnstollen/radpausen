@@ -50,6 +50,28 @@ Vektorkarten zum Herunterladen – ähnlich wie bei OsmAnd:
 Workflow-Läufe – die Debug-APK daraus lässt sich installieren, aber nicht über eine Version aus
 einem anderen Lauf hinweg aktualisieren.
 
+### Routenplanung offline (mit BRouter)
+
+Die App plant Radrouten offline über die App [BRouter](https://github.com/abrensch/brouter)
+(F-Droid oder Play Store), die als Dienst im Hintergrund rechnet. Radpausen bringt keine eigene
+Routing-Engine und keine Routing-Daten mit.
+
+1. **BRouter installieren** und einmal öffnen: Speicherort wählen, dann im *Download Manager* die
+   Routing-Kacheln laden (5°×5°, für Mittelfranken `E10_N45`, ca. 200 MB).
+2. In Radpausen **🧭** (oben) oder „Route planen“ antippen, auf der Karte Start, Zwischenziele und
+   Ziel setzen. Punkte lassen sich verschieben, per Antippen entfernen, mit ↶ zurücknehmen, mit ⇅
+   umkehren; „📍 Start hier“ setzt den Start auf den Standort.
+3. **Profil:** Rennrad (`fastbike`), Trekking, Gravel, MTB – jeweils mit eigenen Schaltern unter
+   *Optionen*, z. B. „Ausgeschilderten Radrouten folgen“, „Wenig Verkehr“, „Wenig Höhenmeter“,
+   „Städte umfahren“, „Unbefestigte Wege bevorzugen“, „Keine Fähren“. Die Schalter setzen Variablen
+   des BRouter-Profils (`extraParams`), Profil und Schalter merkt sich die App.
+4. **Übernehmen** macht die Route zur aktuellen Strecke mit Orten entlang der Route, Export als GPX
+   usw. wie bei einer geladenen Strecke. „✏️ Route bearbeiten“ öffnet sie wieder in der Planung.
+
+Grenzen: Gibt es eine Routing-Kachel nicht, meldet die App, welche in BRouter fehlt. Ältere
+BRouter-Versionen kennen manche Schalter oder das Gravel-Profil nicht (dann wirken die Schalter
+nicht bzw. die App meldet das fehlende Profil). Im Browser gibt es die Planung nicht.
+
 ### Offline-Karten bauen
 
 `.github/workflows/karten.yml` („Offline-Karten“, monatlich und per *Run workflow*):
@@ -154,6 +176,8 @@ Kartenverzeichnis dazu. Tests des Kartenbaus: `python3 -m unittest discover -s t
 ## Daten und Lizenzen
 
 - Orte und Karte: © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), ODbL
+- Routenplanung: [BRouter](https://github.com/abrensch/brouter) als eigene App (MIT), Radpausen nutzt
+  nur dessen Dienst-Schnittstelle (AIDL)
 - Offline-Karten: Schema © [OpenMapTiles](https://openmaptiles.org) (BSD-3/CC-BY), gebaut mit Planetiler
 - [Leaflet](https://leafletjs.com) (BSD-2-Clause), [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause)
   mit maplibre-gl-leaflet (ISC), [opening_hours.js](https://github.com/opening-hours/opening_hours.js)

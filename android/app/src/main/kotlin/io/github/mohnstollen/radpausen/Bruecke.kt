@@ -2,6 +2,7 @@ package io.github.mohnstollen.radpausen
 
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import io.github.mohnstollen.radpausen.kern.Routenauftrag
 import org.json.JSONObject
 
 /**
@@ -9,7 +10,7 @@ import org.json.JSONObject
  * der WebView und kehren sofort zurück; was die Oberfläche betrifft, geht an den Haupt-Thread.
  * Gegenstück und Beschreibung in karten.js und index.html.
  */
-class Bruecke(private val a: MainActivity, private val karten: Karten) {
+class Bruecke(private val a: MainActivity, private val karten: Karten, private val routing: Routing) {
     /** {"version":"1.12","web":"https://…/radpausen/","kacheln":"/karte/{z}/{x}/{y}.pbf"} */
     @JavascriptInterface
     fun config(): String = JSONObject()
@@ -50,4 +51,33 @@ class Bruecke(private val a: MainActivity, private val karten: Karten) {
     /** Adresse im Browser bzw. in der passenden App öffnen (Navigation, OSM, BSC300-Seite) */
     @JavascriptInterface
     fun extern(url: String) = a.runOnUiThread { a.extern(url) }
+
+    /** Routenplanung: {"installiert":true|false} – ist die App BRouter da? */
+    @JavascriptInterface
+    fun routing(): String = JSONObject().put("installiert", routing.installiert()).toString()
+
+    /**
+     * Route berechnen lassen: {"id","punkte":[[lat,lon],…],"profil":"trekking","optionen":{"name":zahl}}.
+     * Rückgabe sofort: Fehlermeldung oder "". Das Ergebnis meldet window.rpRouteFertig(id).
+     */
+    @JavascriptInterface
+    fun route(auftrag: String): String = try {
+        val j = JSONObject(auftrag)
+        val p = j.getJSONArray("punkte")
+        val punkte = List(p.length()) { i -> p.getJSONArray(i).let { it.getDouble(0) to it.getDouble(1) } }
+        val o = j.optJSONObject("optionen")
+        val optionen = o?.keys()?.asSequence()?.associateWith { o.getDouble(it) }.orEmpty()
+        routing.berechnen(Routenauftrag.pruefen(j.getString("id"), punkte, j.getString("profil"), optionen))
+        ""
+    } catch (e: Exception) {
+        e.message ?: "Ungültiger Auftrag"
+    }
+
+    /** Ergebnis abholen: {"id","gpx"} oder {"id","fehler","art"}; "" wenn keins da ist */
+    @JavascriptInterface
+    fun routeErgebnis(id: String): String = routing.ergebnis(id)
+
+    /** BRouter öffnen (Routingdaten laden) bzw. zum Installieren in den App-Store */
+    @JavascriptInterface
+    fun brouterOeffnen() = a.runOnUiThread { a.brouterOeffnen() }
 }

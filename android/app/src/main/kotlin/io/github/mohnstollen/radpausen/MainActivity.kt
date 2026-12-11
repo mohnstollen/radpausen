@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicReference
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var karten: Karten
+    private lateinit var routing: Routing
     private var geladen = false
     private val wartendeGpx = AtomicReference<String?>(null)
     private var dateiRueckruf: ValueCallback<Array<Uri>>? = null
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         karten = Karten.von(this)
+        routing = Routing(this)
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
 
         // Statusleiste in der Farbe der Kopfzeile, unten in der Farbe der Leiste „Karte | Liste“
@@ -151,9 +153,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        web.addJavascriptInterface(Bruecke(this, karten), "RadpausenAndroid")
+        web.addJavascriptInterface(Bruecke(this, karten, routing), "RadpausenAndroid")
         karten.aenderung = {
             runOnUiThread { if (geladen) web.evaluateJavascript("window.rpKartenGeaendert&&rpKartenGeaendert()", null) }
+        }
+        routing.fertig = { id ->
+            if (geladen) web.evaluateJavascript("window.rpRouteFertig&&rpRouteFertig(${JSONObject.quote(id)})", null)
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -179,8 +184,16 @@ class MainActivity : ComponentActivity() {
         if (aufnehmen(intent) && geladen) web.evaluateJavascript("window.rpGpxDa&&rpGpxDa()", null)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // z. B. nach dem Installieren von BRouter oder dem Laden von Routingdaten dort
+        if (geladen) web.evaluateJavascript("window.rpWiederDa&&rpWiederDa()", null)
+    }
+
     override fun onDestroy() {
         karten.aenderung = null
+        routing.fertig = null
+        routing.trennen()
         web.destroy()
         super.onDestroy()
     }
@@ -233,6 +246,17 @@ class MainActivity : ComponentActivity() {
             if (u.scheme == "geo") extern("https://www.openstreetmap.org/?mlat=${u.schemeSpecificPart.substringBefore(',')}&mlon=${u.schemeSpecificPart.substringAfter(',').substringBefore('?')}")
             else hinweis("Keine App zum Öffnen gefunden")
         }
+    }
+
+    /** BRouter starten (dort lädt man die Routingdaten), sonst im App-Store bzw. bei F-Droid anzeigen. */
+    fun brouterOeffnen() {
+        packageManager.getLaunchIntentForPackage(Routing.PAKET)?.let { i ->
+            try { startActivity(i); return } catch (e: ActivityNotFoundException) { /* weiter unten */ }
+        }
+        for (u in listOf("market://details?id=${Routing.PAKET}", "https://f-droid.org/packages/${Routing.PAKET}/")) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))); return } catch (e: ActivityNotFoundException) { /* nächste */ }
+        }
+        hinweis("Kein App-Store gefunden")
     }
 
     private fun hinweis(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()

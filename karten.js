@@ -278,7 +278,9 @@ function hinweis(){
   el.innerHTML=`<div>🗺️ ${offen.length?`Offline-Karte fehlt für ${offen.map(r=>`<b>${esc(r.name)}</b> (${mb(r.bytes)})`).join(', ')}.`:''}${l.length?` Wird geladen: ${l.map(r=>esc(r.name)).join(', ')} …`:''}</div>${offen.length?'<button type="button" class="ghost" id="knoteb">Laden</button>':''}`;
   $('#knoteb')?.addEventListener('click',()=>{for(const r of offen)laden(r.id)});
 }
-window.rpNachRender=()=>{hinweis()};
+// routing.js hängt sich ebenfalls hier an – deshalb weiterreichen
+const nachRender=window.rpNachRender;
+window.rpNachRender=()=>{nachRender?.();hinweis()};
 
 /* ---------- Einstellungen: Abschnitt „Offline-Karten“ ---------- */
 function einstellungen(){

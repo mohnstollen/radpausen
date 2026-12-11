@@ -23,7 +23,7 @@ Oberfläche und Kommentare.
 ## Android-App und Offline-Karten
 
 - `android/` – Gradle-Projekt (Kotlin, ohne Compose). `app/`: WebView lädt die Web-App aus den
-  Assets (Task `webApp` kopiert index.html, karten.js, vendor/ bei jedem Build) über
+  Assets (Task `webApp` kopiert index.html, karten.js, routing.js, vendor/ bei jedem Build) über
   `https://appassets.androidplatform.net/`; Brücke `RadpausenAndroid` in `Bruecke.kt`
   (index.html prüft `window.RadpausenAndroid` → `APP`); `Karten.kt` lädt Regionen per
   DownloadManager nach `getExternalFilesDir("karten")`, prüft SHA-256; `/karte/{z}/{x}/{y}.pbf`
@@ -31,6 +31,11 @@ Oberfläche und Kommentare.
   gegen `tests/fixtures/karte*`.
 - `karten.js` – nur in der App: Download-Dialog, Vorschlag beim ersten Start, Hinweis an der
   Strecke, MapLibre-Stil (OpenMapTiles-Schema).
+- `routing.js` – nur in der App: Routenplanung (Panel `#plan`, Profile `PROFILE` mit Schaltern =
+  BRouter-Variablen, Pläne in `rp.plaene`). `Routing.kt` bindet den BRouter-Dienst
+  (`btools.routingapp`, AIDL in `app/src/main/aidl/`), rechnet im Hintergrund, meldet per
+  `rpRouteFertig(id)`; Prüfung der Aufträge in `kern/Routenauftrag.kt`. Tests mit nachgebildetem
+  Dienst in `tests/routing.spec.js`.
 - `scripts/build_karten.py` – Regionen = Blätter im Geofabrik-Verzeichnis, `pmtiles extract` je
   Region, schreibt `karten.json`. Workflow `.github/workflows/karten.yml` (Planetiler, Release
   `karten-<Datum>`); `pages.yml` übernimmt `karten.json` auf die Seite und baut die APK.

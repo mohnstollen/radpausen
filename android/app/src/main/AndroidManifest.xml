@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- Routenplanung: Rechendienst der App BRouter (ab Android 11 nur sichtbar, wenn hier genannt) -->
+    <queries>
+        <package android:name="btools.routingapp" />
+    </queries>
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/datensicherung"

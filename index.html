@@ -367,7 +367,8 @@ function render(){
   $('#empty').hidden=!!t;$('#tour').hidden=!t;$('#locate').hidden=!t;
   $('#title').textContent=t?t.name:'Radpausen';
   document.title=t?t.name+' · Radpausen':'Radpausen';
-  if(!t){if(S.view!=='list')setView('list');drawMap();return}
+  // Ohne Tour die Liste (Einleitung) zeigen – außer beim Planen einer Route (routing.js)
+  if(!t){if(S.view!=='list'&&!document.body.classList.contains('planen'))setView('list');drawMap();return}
   const vis=S.pois.filter(p=>S.cats[p.c]),cnt={};for(const p of S.pois)cnt[p.c]=(cnt[p.c]||0)+1;
   const dur=t.km/S.speed*36e5,st=new Date(S.start),en=new Date(S.start+dur);
   const h=Math.floor(dur/36e5),m=Math.round(dur%36e5/6e4);
@@ -575,7 +576,7 @@ window.rpZurueck=()=>{
   if(APP){
     $('#tipp').hidden=true;
     window.rpGpxDa=takeApp;
-    document.head.append(Object.assign(document.createElement('script'),{src:'karten.js'}));
+    for(const src of ['karten.js','routing.js'])document.head.append(Object.assign(document.createElement('script'),{src,async:false}));
   }else if('serviceWorker' in navigator&&!window.RP_NO_SW)navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(APP?await takeApp():await takeShared())return;
   const cur=LS.get('cur',null),x=LS.get('tours',[]).find(x=>x.id===cur);

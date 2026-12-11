@@ -45,7 +45,8 @@ android {
         }
     }
 
-    buildFeatures { buildConfig = true }
+    // aidl: Schnittstelle zum Routing-Dienst der App BRouter (src/main/aidl)
+    buildFeatures { buildConfig = true; aidl = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -82,7 +83,7 @@ abstract class WebApp : DefaultTask() {
 
 val webApp = tasks.register<WebApp>("webApp") {
     quellen.from(fileTree(rootDir.resolve("..")) {
-        include("index.html", "karten.js", "icon-192.png", "vendor/**")
+        include("index.html", "karten.js", "routing.js", "icon-192.png", "vendor/**")
     })
 }
 
