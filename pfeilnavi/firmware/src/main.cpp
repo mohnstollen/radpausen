@@ -1,0 +1,164 @@
+// Pfeilnavi – Firmware für Seeed XIAO ESP32-C3 + u-blox-M10-GPS + Anzeige.
+// Die Route liegt auf dem Gerät (LittleFS /route.bin). Unterwegs braucht es kein Handy.
+//
+// Bedienung (ein Taster):  kurz = Akkustand zeigen · 2 s halten = aus · drücken im Aus = an
+// Aufbau und Ablauf: pfeilnavi/README.md, Bluetooth und Format: pfeilnavi/protokoll.md.
+#include <Arduino.h>
+#include <LittleFS.h>
+#include <esp_idf_version.h>
+#include <esp_sleep.h>
+
+#include "anzeige.h"
+#include "funk.h"
+#include "gps.h"
+#include "navi.h"
+#include "pins.h"
+
+static pn::Route route;  // ~110 KB, statisch
+static pn::Navi navi;
+static bool routeDa = false;
+
+// Übersteht den Tiefschlaf: nach dem Einschalten geht es an derselben Stelle weiter
+RTC_DATA_ATTR static uint32_t rtcRoute = 0;
+RTC_DATA_ATTR static float rtcFortschritt = -1;
+
+static const char* DATEI = "/route.bin";
+
+/* ---------- Akku ---------- */
+static int akkuMv() {
+  uint32_t s = 0;
+  for (int i = 0; i < 8; i++) s += analogReadMilliVolts(PIN_AKKU);
+  return s / 8 * 2;  // Teiler 1:2
+}
+static int akkuProzent(int mv) {  // grobe Entladekurve einer LiPo-Zelle
+  static const int tab[][2] = {{4180, 100}, {4060, 90}, {3980, 80}, {3920, 70}, {3870, 60}, {3830, 50},
+                               {3790, 40}, {3750, 30}, {3710, 20}, {3650, 10}, {3500, 3}, {3300, 0}};
+  if (mv < 1000) return -1;  // kein Teiler verdrahtet / USB ohne Akku
+  if (mv >= tab[0][0]) return 100;
+  for (int i = 1; i < 12; i++)
+    if (mv >= tab[i][0])
+      return tab[i][1] + (tab[i - 1][1] - tab[i][1]) * (mv - tab[i][0]) / (tab[i - 1][0] - tab[i][0]);
+  return 0;
+}
+
+/* ---------- Route ---------- */
+static bool routeLaden() {
+  File f = LittleFS.open(DATEI, "r");
+  if (!f) return false;
+  size_t n = f.size();
+  bool ok = n <= pn::max_bytes() && f.read(funk::puffer(), n) == n &&
+            pn::routeLesen(funk::puffer(), n, &route) == pn::Fehler::OK;
+  f.close();
+  if (ok) {
+    navi.route(&route, route.crc == rtcRoute ? rtcFortschritt : -1);
+    Serial.printf("Route „%s“: %u Punkte, %u Hinweise, %.1f km\n", route.name, route.n, route.nh, route.laenge() / 1000);
+  }
+  return ok;
+}
+
+static void routeSpeichern(size_t n) {
+  File f = LittleFS.open(DATEI, "w");
+  bool ok = f && f.write(funk::puffer(), n) == n;
+  if (f) f.close();
+  routeDa = ok && routeLaden();
+  if (routeDa) {
+    navi.route(&route);  // neue Route: von vorn
+    rtcRoute = route.crc;
+    rtcFortschritt = -1;
+  }
+  funk::gespeichert(routeDa);
+}
+
+/* ---------- Aus ---------- */
+static void ausschalten() {
+  rtcFortschritt = navi.fortschritt();
+  rtcRoute = routeDa ? route.crc : 0;
+  anzeige::meldung("Aus");
+  gps::schlafen();
+  while (digitalRead(PIN_TASTER) == LOW) delay(10);  // loslassen abwarten, sonst gleich wieder an
+  delay(300);
+  anzeige::aus();
+#if ESP_IDF_VERSION_MAJOR >= 6  // Pull-up hält ESP-IDF im Schlaf selbst (ESP_SLEEP_GPIO_ENABLE_INTERNAL_RESISTORS)
+  esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL << PIN_TASTER, ESP_GPIO_WAKEUP_GPIO_LOW);
+#else
+  esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_TASTER, ESP_GPIO_WAKEUP_GPIO_LOW);
+#endif
+  esp_deep_sleep_start();
+}
+
+/* ---------- Start ---------- */
+void setup() {
+  setCpuFrequencyMhz(80);  // reicht dicke, spart Strom
+  Serial.begin(115200);
+  pinMode(PIN_TASTER, INPUT_PULLUP);
+  analogReadResolution(12);
+  anzeige::beginnen();
+
+  int mv = akkuMv();
+  if (mv > 1000 && mv < 3350) {  // Akku leer: gar nicht erst starten
+    anzeige::meldung("Akku leer", "bitte laden");
+    delay(3000);
+    ausschalten();
+  }
+
+  if (!LittleFS.begin(true)) Serial.println("LittleFS geht nicht");
+  routeDa = routeLaden();
+  funk::beginnen("Pfeilnavi");
+  gps::beginnen();
+}
+
+/* ---------- Schleife ---------- */
+void loop() {
+  static uint32_t zuletzt = 0, tasterAb = 0, akkuBis = 0, statusZeit = 0;
+  static int akku = -1;
+  static bool blink = false;
+  const uint32_t jetzt = millis();
+
+  // Taster: kurz = Akku, lang = aus
+  bool unten = digitalRead(PIN_TASTER) == LOW;
+  if (unten && !tasterAb) tasterAb = jetzt;
+  if (unten && tasterAb && jetzt - tasterAb > 2000) ausschalten();
+  if (!unten && tasterAb) {
+    if (jetzt - tasterAb > 50) akkuBis = jetzt + 3000;
+    tasterAb = 0;
+  }
+
+  // Neue Route per Bluetooth
+  size_t n;
+  if (funk::fertig(n)) routeSpeichern(n);
+  float e = funk::empfang();
+  if (e >= 0) {
+    if (jetzt - zuletzt > 200) { anzeige::fortschritt(e); zuletzt = jetzt; }
+    return;
+  }
+
+  // GPS → Navi: bei jedem Fix, ohne Fix einmal je Sekunde (zeigt „sucht“ bzw. hohlen Pfeil)
+  pn::Fix f;
+  bool neu = gps::lesen(f);
+  if (!neu && jetzt - zuletzt < 1000) { delay(10); return; }
+  if (!neu) f.gueltig = false;
+  zuletzt = jetzt;
+  blink = !blink;
+
+  pn::Pfeil p = routeDa ? navi.schritt(f) : pn::Pfeil();
+  rtcFortschritt = navi.fortschritt();
+  if (jetzt - statusZeit > 10000 || akku < 0) {
+    akku = akkuProzent(akkuMv());
+    statusZeit = jetzt;
+    if (akku == 0) {
+      anzeige::meldung("Akku leer");
+      delay(2000);
+      ausschalten();
+    }
+  }
+  if (akkuBis > jetzt) anzeige::akkuZeigen(akku);
+  else anzeige::pfeil(p, akku, blink);
+
+  funk::Status s;
+  s.akku = akku < 0 ? 0 : akku;
+  s.fix = gps::letzterFix() && jetzt - gps::letzterFix() < 3000;
+  s.anzeige = (uint8_t)p.art;
+  s.route = routeDa ? route.crc : 0;
+  s.fortschritt = navi.fortschritt() > 0 ? (uint32_t)navi.fortschritt() : 0;
+  funk::status(s);
+}

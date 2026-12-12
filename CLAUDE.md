@@ -61,8 +61,19 @@ Oberfläche und Kommentare.
 - Testdaten: `tests/fixtures/make_karte.py` (→ `karte/`, `karte.pmtiles`, `karte-blaetter.pmtiles`),
   `tests/fixtures/karten.json`; Browser-Tests mit nachgebildeter Brücke in `tests/android.spec.js`.
 
+## Pfeilnavi (eigenes Gerät)
+
+- `pfeilnavi/` – Lenker-Navi aus XIAO ESP32-C3 + u-blox M10 + Sharp-Memory-LCD (oder rundes GC9A01), zeigt nur
+  einen Pfeil, Route liegt auf dem Gerät. `firmware/` (PlatformIO, `pio run -e sharp|rund`): Kern `navi.cpp`
+  reines C++ (Route `PNV1` lesen, Position auf der Route, Pfeil), `funk.cpp` BLE (NimBLE 2.x), `gps.cpp`,
+  `anzeige.cpp` (Adafruit_GFX). `sender.js` baut die Bytes (Douglas-Peucker, Abzweige wie
+  `hinweiseGeometrie()` oder aus Kurzform `h`) und sendet per Web Bluetooth; Seite `senden.html`.
+  Format/Ablauf in `pfeilnavi/protokoll.md` – Änderungen immer in sender.js und navi.cpp zugleich.
+  Gehäuse `gehaeuse/gehaeuse.scad`.
+
 ## Tests
 
 `npx playwright test` (Playwright 1.63, Chromium), ohne Netz: Daten aus `tests/fixtures/data`
 über `tests/server.js`, Kartenkacheln nachgebildet, Uhr fest (Montag 9.11.2026).
-`python3 -m unittest discover -s tests -p 'test_*.py'` (Kartenbau), `cd android && ./gradlew :kern:test`.
+`python3 -m unittest discover -s tests -p 'test_*.py'` (Kartenbau), `cd android && ./gradlew :kern:test`,
+`make -C pfeilnavi/pruefung` (Navigationskern des Pfeilnavi, g++ + node; `make … vorschau` zeichnet die Anzeigen).

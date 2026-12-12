@@ -5,3 +5,7 @@ playwright-report/
 /_site/
 __pycache__/
 *.osm.pbf
+
+# Pfeilnavi
+pfeilnavi/pruefung/build/
+pfeilnavi/firmware/.pio/
