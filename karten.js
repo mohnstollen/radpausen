@@ -6,6 +6,10 @@
 // android/app/…/Bruecke.kt). Nutzt die Helfer aus index.html: $, esc, LS, S, map, APP, getMeta,
 // cacheOpen, getTile, fmtDate.
 //
+// Die Kacheln enthalten neben dem OpenMapTiles-Schema die markierten Routen (scripts/Routen.java):
+// Ebene radroute (rang 1–4, ref, name, mtb) und wanderroute (rang, ref, name, osmc = Wegzeichen).
+// Gezeigt werden mit dem Rad die Radrouten, zu Fuß die Wanderwege mit ihren Wegzeichen.
+//
 // Kartenverzeichnis karten.json (erzeugt von scripts/build_karten.py):
 //   {v, url, regionen:[{id, name, pfad:[…], datei, bytes, sha256, bbox:[W,S,O,N], poly:MultiPolygon}]}
 'use strict';
@@ -287,10 +291,13 @@ window.rpNachRender=()=>{nachRender?.();hinweis()};
 /* ---------- Einstellungen: Abschnitt „Offline-Karten“ ---------- */
 function einstellungen(){
   $('#ksec').hidden=false;
+  $('#kroute').checked=routenAn();
   const n=Z.installiert.length,b=Z.installiert.reduce((a,r)=>a+r.bytes,0);
   $('#kinfo').textContent=n?`${n} ${n===1?'Region':'Regionen'} gespeichert (${mb(b)}): ${Z.installiert.map(r=>r.name).join(', ')}.${Z.laden.length?` ${Z.laden.length} wird geladen.`:''}`
     :Z.laden.length?'Karte wird geladen …':'Noch keine Offline-Karte. Ohne Netz bleibt die Karte sonst leer.';
 }
+$('#kinfo').insertAdjacentHTML('afterend','<label class="small" style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><input type="checkbox" id="kroute" style="accent-color:var(--acc);width:18px;height:18px;flex:none"> Markierte Routen auf der Karte: mit dem Rad Radrouten, zu Fuß Wanderwege mit Wegzeichen</label>');
+$('#kroute').onchange=e=>{LS.set('kroute',e.target.checked);routenZeigen()};
 $('#kopen').onclick=()=>{$('#dlg').close();dialogOeffnen()};
 // „Gespeicherte Ortsdaten löschen“: die Orte der Offline-Regionen danach neu holen
 $('#purge').addEventListener('click',()=>setTimeout(()=>orteVorladen(Z.installiert),500));
@@ -312,11 +319,78 @@ function karteAnzeigen(){
     if(gl){gl.getMaplibreMap().setStyle(st,{diff:false});return}
     gl=L.maplibreGL({style:st,interactive:false});
     gl.addTo(map);
-    gl.getMaplibreMap().on('error',e=>console.warn('Offline-Karte:',e.error?.message||e));
+    const m=gl.getMaplibreMap();
+    m.on('error',e=>console.warn('Offline-Karte:',e.error?.message||e));
+    // Wegzeichen der Wanderwege erst zeichnen, wenn die Karte eins braucht
+    m.on('styleimagemissing',e=>{if(e.id.startsWith('osmc:')&&!m.hasImage(e.id))m.addImage(e.id,osmcBild(e.id.slice(5)),{pixelRatio:2})});
   }).catch(e=>{console.warn('Offline-Karte nicht verfügbar:',e);status('Die Offline-Karte kann auf diesem Gerät nicht angezeigt werden.')});
   return anzeige;
 }
 window.rpKarte=()=>gl&&gl.getMaplibreMap();
+
+/* ---------- Markierte Routen ---------- */
+const routenAn=()=>LS.get('kroute',true)!==false;
+/** Sichtbarkeit der Routen nach Modus und Schalter (der Stil vergleicht und ändert nur, was anders ist) */
+function routenZeigen(){if(gl)anzeige=anzeige.then(()=>gl&&gl.getMaplibreMap().setStyle(stil(Z.installiert)))}
+const vorherModus=window.rpModusGeaendert;
+window.rpModusGeaendert=()=>{vorherModus?.();routenZeigen()};
+window.rpOsmcBild=sym=>osmcBild(sym); // für die Tests
+
+// Wegzeichen aus osmc:symbol = Wegfarbe:Hintergrund[:Vordergrund[:Vordergrund2]][:Text[:Textfarbe]]
+// (https://wiki.openstreetmap.org/wiki/Key:osmc:symbol), z. B. red:white:red_bar oder
+// blue:white:blue_bar:E8:black. Hintergrund „weiß“, „rot_round“ (Kreis), „_circle“ (Ring), „_frame“
+// (Rahmen); Vordergründe als Farbe_Form. Unbekanntes bleibt weg – es gibt immer ein Bild, damit
+// MapLibre nicht warnt.
+const OSMC_FARBE={black:'#1a1a1a',blue:'#1f5fd6',brown:'#8b5a2b',gray:'#8a8a8a',grey:'#8a8a8a',green:'#2b9a3a',
+  orange:'#f08a00',purple:'#8e44ad',red:'#d7191c',white:'#ffffff',yellow:'#f2cf00'};
+function osmcBild(sym){
+  const P=2,G=20,c=document.createElement('canvas');c.width=c.height=G*P;
+  const x=c.getContext('2d');x.scale(P,P);
+  const teile=String(sym).split(':').map(t=>t.trim()),klein=teile.map(t=>t.toLowerCase());
+  const farbe=n=>OSMC_FARBE[n];
+  // Vordergrund: Farbe_Form (red_bar) oder ein Bildname (hiker, shell …); alles andere ist Text
+  const istForm=t=>/^[a-z]+(_[a-z]+)+$/.test(t)||['hiker','wheel','shell','ammonit','mine','heart','tower','hexagon','arch','bowl','fork'].includes(t);
+  const form=t=>{const m=t.match(/^([a-z]+)_([a-z_]+)$/);return m&&farbe(m[1])&&FORMEN[m[2]]?{f:farbe(m[1]),art:m[2]}:FORMEN[t]?{f:'#1a1a1a',art:t}:null};
+  const poly=(...p)=>{x.beginPath();p.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.closePath()};
+  const kreis=r=>{x.beginPath();x.arc(10,10,r,0,2*Math.PI)};
+  const FORMEN={
+    bar:()=>x.fillRect(2,7.3,16,5.4),stripe:()=>x.fillRect(7.3,2,5.4,16),
+    cross:()=>{x.fillRect(2,8.2,16,3.6);x.fillRect(8.2,2,3.6,16)},
+    x:()=>{x.lineWidth=3;x.beginPath();x.moveTo(3.5,3.5);x.lineTo(16.5,16.5);x.moveTo(16.5,3.5);x.lineTo(3.5,16.5);x.stroke()},
+    dot:()=>{kreis(5);x.fill()},circle:()=>{x.lineWidth=2.4;kreis(5.5);x.stroke()},
+    triangle:()=>{poly([10,3],[17,16.5],[3,16.5]);x.fill()},triangle_turned:()=>{poly([3,3.5],[17,3.5],[10,17]);x.fill()},
+    triangle_line:()=>{x.lineWidth=2;poly([10,4],[16,16],[4,16]);x.stroke()},
+    diamond:()=>{poly([10,2.5],[17.5,10],[10,17.5],[2.5,10]);x.fill()},
+    diamond_line:()=>{x.lineWidth=2;poly([10,3.5],[16.5,10],[10,16.5],[3.5,10]);x.stroke()},
+    lower:()=>x.fillRect(2,10,16,8),upper:()=>x.fillRect(2,2,16,8),top:()=>x.fillRect(2,2,16,8),bottom:()=>x.fillRect(2,10,16,8),
+    left:()=>x.fillRect(2,2,8,16),right:()=>x.fillRect(10,2,8,16),corner:()=>{poly([2,2],[18,2],[2,18]);x.fill()},
+    rectangle:()=>x.fillRect(5,5,10,10),rectangle_line:()=>{x.lineWidth=2;x.strokeRect(5,5,10,10)},
+    turned_T:()=>{x.fillRect(3,14,14,3);x.fillRect(8.5,4,3,10)},
+    arch:()=>{x.lineWidth=3;x.beginPath();x.arc(10,13,6,Math.PI,0);x.stroke()},
+    bowl:()=>{x.lineWidth=3;x.beginPath();x.arc(10,7,6,0,Math.PI);x.stroke()},
+    fork:()=>{x.lineWidth=2.6;x.beginPath();x.moveTo(10,17);x.lineTo(10,10);x.lineTo(4,3);x.moveTo(10,10);x.lineTo(16,3);x.stroke()},
+  };
+  // Hintergrund
+  const hg=(klein[1]||'white').match(/^([a-z]+)(?:_(round|circle|frame))?$/)||[];
+  const hf=farbe(hg[1])||'#ffffff',rand='rgba(0,0,0,.55)';
+  x.lineWidth=1;x.strokeStyle=rand;
+  if(hg[2]==='round'){kreis(9);x.fillStyle=hf;x.fill();x.stroke()}
+  else if(hg[2]==='circle'){kreis(9);x.fillStyle='#fff';x.fill();x.stroke();x.lineWidth=2.4;x.strokeStyle=hf;kreis(7.6);x.stroke()}
+  else if(hg[2]==='frame'){x.fillStyle='#fff';x.fillRect(1,1,18,18);x.strokeRect(1,1,18,18);x.lineWidth=2.4;x.strokeStyle=hf;x.strokeRect(2.6,2.6,14.8,14.8)}
+  else{x.fillStyle=hf;x.fillRect(1,1,18,18);x.strokeRect(1,1,18,18)}
+  // Vordergründe, dann Text
+  let i=2,gemalt=0;
+  // (ein leeres Feld ist ein leerer Vordergrund, z. B. blue:white::Q:blue)
+  while(i<teile.length&&i<4&&(klein[i]===''&&i+1<teile.length||istForm(klein[i]))){const v=klein[i]&&form(klein[i]);if(v){x.fillStyle=x.strokeStyle=v.f;FORMEN[v.art]();gemalt++}i++}
+  const text=(teile[i]||'').slice(0,4),tf=farbe(klein[i+1])||'#1a1a1a';
+  if(text){
+    x.fillStyle=tf;x.textAlign='center';x.textBaseline='middle';
+    x.font=`bold ${text.length<=2?10:text.length===3?8:6.5}px sans-serif`;
+    if(gemalt&&tf!=='#ffffff'){x.strokeStyle='rgba(255,255,255,.9)';x.lineWidth=2.2;x.lineJoin='round';x.strokeText(text,10,10.5)} // lesbar auf dem Balken
+    x.fillText(text,10,10.5);
+  }else if(!gemalt&&farbe(klein[0])&&farbe(klein[0])!==hf){x.fillStyle=farbe(klein[0]);FORMEN.bar()} // nur Wegfarbe
+  return x.getImageData(0,0,G*P,G*P);
+}
 
 // Kartenstil für Radfahrer (OpenMapTiles-Schema, siehe tests/fixtures/make_karte.py).
 // Zoomstufen sind die von MapLibre: eine weniger als in Leaflet.
@@ -335,6 +409,15 @@ function stil(regionen){
   const klasse=(...k)=>['match',['get','class'],k,true,false];
   const rad=['any',['==',['get','subclass'],'cycleway'],['in',['get','bicycle'],['literal',['designated','yes']]]];
   const eb=(id,type,layer,o)=>Object.assign({id,type,source:'karte','source-layer':layer},o);
+  // Markierte Routen: farbiges Band unter den Wegen, Breite und Farbe nach Rang (1 international … 4 lokal)
+  const sicht=modus=>({visibility:routenAn()&&S.modus===modus?'visible':'none'});
+  const nachRang=(a,b,c,d)=>['match',['get','rang'],1,a,2,b,3,c,d];
+  const band=f=>z(7,nachRang(2.5*f,2.5*f,1.5*f,1.2*f),12,nachRang(7*f,7*f,6*f,5*f),14,nachRang(12*f,12*f,11*f,10*f),18,nachRang(28*f,28*f,26*f,24*f));
+  const radFarbe=['case',['==',['get','mtb'],1],'#c0672b',nachRang('#5b34b8','#6b3fc4','#8a64d6','#a78be0')];
+  const wanderFarbe=nachRang('#a3002f','#c2185b','#d14b7e','#e0789c');
+  const routenName=(layer,farbe,modus)=>eb(layer+'-name','symbol',layer,{minzoom:11,filter:['any',['has','ref'],['has','name']],
+    layout:{...sicht(modus),'symbol-placement':'line','symbol-spacing':350,'text-field':['coalesce',['get','ref'],['get','name']],'text-font':F.b,'text-size':10.5,'text-max-angle':30},
+    paint:{'text-color':farbe,...halo}});
   return {
     version:8,
     sources:{
@@ -362,6 +445,9 @@ function stil(regionen){
       eb('grenze2','line','boundary',{filter:['all',['==',['get','admin_level'],2],['!=',['get','maritime'],1]],paint:{'line-color':'#a29dbb','line-width':z(4,1,10,2.5),'line-dasharray':[4,2]}}),
       eb('grenze4','line','boundary',{filter:['all',['==',['get','admin_level'],4],['!=',['get','maritime'],1]],minzoom:5,paint:{'line-color':'#b6b1c9','line-width':z(5,.6,12,1.6),'line-dasharray':[4,2]}}),
       eb('grenze6','line','boundary',{filter:['==',['get','admin_level'],6],minzoom:9,paint:{'line-color':'#c4c0d3','line-width':z(9,.5,14,1.2),'line-dasharray':[2,2]}}),
+      // Markierte Routen unter den Wegen: die Wege bleiben darauf sichtbar
+      eb('radroute','line','radroute',{minzoom:6,layout:{...sicht('rad'),'line-cap':'round','line-join':'round'},paint:{'line-color':radFarbe,'line-width':band(1),'line-opacity':.5}}),
+      eb('wanderroute','line','wanderroute',{minzoom:6,layout:{...sicht('wandern'),'line-cap':'round','line-join':'round'},paint:{'line-color':wanderFarbe,'line-width':band(1),'line-opacity':.5}}),
       // Wege: Feldwege braun gestrichelt, Radwege blau, Fußwege rot gepunktet
       eb('feldweg','line','transportation',{filter:klasse('track'),minzoom:11,layout:{'line-cap':'butt'},paint:{'line-color':'#a87d4f','line-width':z(11,.6,14,1.4,18,3),'line-dasharray':[3,1.5]}}),
       eb('fussweg','line','transportation',{filter:['all',klasse('path'),['!',rad]],minzoom:12,paint:{'line-color':'#e7806f','line-width':z(12,.5,14,1.1,18,2.4),'line-dasharray':[1,1.5]}}),
@@ -377,6 +463,11 @@ function stil(regionen){
       eb('see-name','symbol','water_name',{minzoom:10,layout:{'text-field':name,'text-font':F.i,'text-size':12},paint:{'text-color':'#4f7fa8',...halo}}),
       eb('strassen-name','symbol','transportation_name',{minzoom:13,filter:['has','name'],layout:{'symbol-placement':'line','text-field':name,'text-font':F.r,'text-size':z(13,10,18,13),'text-max-angle':30},paint:{'text-color':'#4a4a4a',...halo}}),
       eb('nummer','symbol','transportation_name',{minzoom:7,filter:['all',['has','ref'],klasse('motorway','trunk','primary','secondary')],layout:{'symbol-placement':'line','symbol-spacing':400,'text-field':['get','ref'],'text-font':F.b,'text-size':10,'text-rotation-alignment':'viewport'},paint:{'text-color':'#5a4a30',...halo}}),
+      routenName('radroute','#4a2a99','rad'),
+      routenName('wanderroute','#8a0a3c','wandern'),
+      // Wegzeichen der Wanderwege entlang der Linie, aufrecht
+      eb('wanderroute-zeichen','symbol','wanderroute',{minzoom:12,filter:['has','osmc'],layout:{...sicht('wandern'),'symbol-placement':'line','symbol-spacing':220,
+        'icon-image':['concat','osmc:',['get','osmc']],'icon-rotation-alignment':'viewport','icon-padding':1}}),
       eb('gipfel','symbol','mountain_peak',{minzoom:11,layout:{'text-field':['concat','▲ ',name,['case',['has','ele'],['concat',' ',['to-string',['get','ele']]],'']],'text-font':F.r,'text-size':11,'text-anchor':'top'},paint:{'text-color':'#6b5a3f',...halo}}),
       eb('weiler','symbol','place',{minzoom:11,filter:klasse('hamlet','suburb','quarter','neighbourhood','isolated_dwelling'),layout:{'text-field':name,'text-font':F.r,'text-size':z(11,10,16,13)},paint:{'text-color':'#555',...halo}}),
       eb('dorf','symbol','place',{minzoom:9,filter:klasse('village'),layout:{'text-field':name,'text-font':F.r,'text-size':z(9,10,14,14),'symbol-sort-key':['coalesce',['get','rank'],99]},paint:{'text-color':'#333',...halo}}),

@@ -594,7 +594,9 @@ window.rpWiederDa=()=>{
   if(dienst.installiert&&(!war||P.fehler)&&P.punkte.length>=2)geaendert(false);else infoZeigen();
 };
 // Modus gewechselt (Einstellungen oder Umschalter im Planungsfeld): passendes Profil wählen
+const vorherModus=window.rpModusGeaendert;
 window.rpModusGeaendert=()=>{
+  vorherModus?.();
   const war=E.profil;profilZumModus();
   if(E.profil!==war)merken();
   if(P.aktiv){profilZeigen();geaendert()}

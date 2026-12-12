@@ -50,6 +50,11 @@ Vektorkarten zum Herunterladen – ähnlich wie bei OsmAnd:
   Download-Knopf. Beim Herunterladen einer Region werden auch deren Ortsdaten gespeichert.
 - **Karte:** Wo eine Offline-Karte liegt, zeichnet die App sie selbst (MapLibre GL, Radwege blau
   gestrichelt, Feldwege braun, Pfade rot gepunktet); außerhalb bleibt die OSM-Karte aus dem Netz.
+- **Markierte Routen:** Mit dem Rad zeigt die Karte die ausgeschilderten Radrouten als violettes
+  Band unter den Wegen (Fernrouten kräftiger, MTB-Routen orange) mit Nummer bzw. Namen; zu Fuß die
+  Wanderwege als rotes Band mit ihrem **Wegzeichen** aus `osmc:symbol` (z. B. roter Balken auf Weiß,
+  „E8“ auf blauem Balken), das die App selbst zeichnet. Fernwege ab mittlerem Zoom, lokale Wege erst
+  näher heran. Abschaltbar unter ⚙️ Einstellungen → Offline-Karten.
 - GPX aus anderen Apps öffnen (*Teilen → Radpausen* oder *Öffnen mit*), Export als Datei,
   Bildschirm bleibt bei 📍 Unterwegs an.
 - **An den BSC300 senden:** Knopf *🚲 An BSC300 senden* unter der Strecke – die App spricht selbst
@@ -110,8 +115,12 @@ geplante Routen, nicht für geladene GPX-Dateien. Im Browser gibt es die Planung
 
 `.github/workflows/karten.yml` („Offline-Karten“, monatlich und per *Run workflow*):
 [Planetiler](https://github.com/onthegomap/planetiler) baut aus dem Geofabrik-Auszug eine Vektorkarte
-im OpenMapTiles-Schema (Zoom 0–14, ohne Hausnummern und POIs), `scripts/build_karten.py` schneidet
-mit `pmtiles extract` je Region eine PMTiles-Datei heraus und schreibt `karten.json` (Größe,
+im OpenMapTiles-Schema (Zoom 0–14, ohne Hausnummern und POIs). Ein zweiter Lauf mit dem eigenen
+Profil `scripts/Routen.java` (`java -cp planetiler.jar scripts/Routen.java --osm-path=… --output=…`)
+sammelt die Wege der Routen-Relationen `route=hiking|foot` und `route=bicycle|mtb` in die Ebenen
+`wanderroute` und `radroute` (Rang aus `network`, Nummer, Name, Wegzeichen); `scripts/build_karten.py
+--routen` fügt sie in die Kacheln der Karte ein (Vektorkacheln lassen sich einfach aneinanderhängen).
+`build_karten.py` schneidet dann mit `pmtiles extract` je Region eine PMTiles-Datei heraus und schreibt `karten.json` (Größe,
 Prüfsumme, vereinfachter Umriss). Alles landet in einem Release `karten-<Datum>`; die zwei neuesten
 bleiben. Danach baut der Workflow die Seite neu, die `karten.json` des neuesten Kartenstands
 mitveröffentlicht – dort sucht die App nach Karten und Updates.

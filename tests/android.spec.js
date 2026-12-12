@@ -205,3 +205,63 @@ test('App-Brücke: GPX aus anderer App, Export, Unterwegs-Modus, Zurück-Taste',
   await page.evaluate(g=>{__rp.gpx=JSON.stringify({name:'Neu.gpx',text:g.replace('Testrunde','Zweite Runde')});rpGpxDa()},gpx);
   await expect(page.locator('#title')).toHaveText('Zweite Runde');
 });
+
+test('Markierte Routen: mit dem Rad Radrouten, zu Fuß Wanderwege mit Wegzeichen, abschaltbar',async({page})=>{
+  const mlWarn=[];page.on('console',m=>{if(m.type()==='warning'&&/image|layer|expression/i.test(m.text()))mlWarn.push(m.text())});
+  const {errs,warn}=await start(page,{kstart:true,rp:{installiert:[installiert('mittelfranken','2026-11-01')]}});
+  await page.setInputFiles('#file',FX('kurz.gpx'));
+  await page.click('nav button[data-v=map]');
+  await expect(page.locator('.leaflet-gl-layer canvas')).toHaveCount(1);
+  await page.evaluate(()=>map.setView([49.5,10.95],15,{animate:false}));
+  const ebenen=async()=>{
+    await expect.poll(()=>page.evaluate(()=>rpKarte().loaded()&&rpKarte().areTilesLoaded()&&!rpKarte().isMoving())).toBe(true);
+    await page.waitForTimeout(800); // Beschriftungen und Wegzeichen kommen nach den Linien
+    return page.evaluate(()=>[...new Set(rpKarte().queryRenderedFeatures().map(f=>f.layer.id))]);
+  };
+  // Mit dem Rad: Radrouten (D-Route 5, MTB-Trail) mit Nummer, keine Wanderwege
+  await expect.poll(ebenen,{timeout:15000}).toEqual(expect.arrayContaining(['radroute','radroute-name']));
+  let e=await ebenen();
+  expect(e).not.toContain('wanderroute');
+  expect(e).not.toContain('wanderroute-zeichen');
+  const rad=await page.evaluate(()=>rpKarte().queryRenderedFeatures({layers:['radroute']}).map(f=>[f.properties.ref||f.properties.name,f.properties.mtb||0]));
+  expect(rad).toEqual(expect.arrayContaining([['D5',0],['Trail',1]]));
+  await page.screenshot({path:test.info().outputPath('radrouten.png')});
+  // Zu Fuß: Wanderwege mit ihren Wegzeichen, die Radrouten verschwinden
+  await page.click('#opts');
+  await page.locator('#dlg .modus label').filter({hasText:'zu Fuß'}).click();
+  await expect(page.locator('#kroute')).toBeChecked();
+  await page.click('#dlg .primary');
+  await expect.poll(ebenen,{timeout:15000}).toEqual(expect.arrayContaining(['wanderroute','wanderroute-zeichen','wanderroute-name']));
+  e=await ebenen();
+  expect(e).not.toContain('radroute');
+  expect(await page.evaluate(()=>['osmc:red:white:red_bar','osmc:blue:white:blue_bar:E8:black'].map(i=>rpKarte().hasImage(i)))).toEqual([true,true]);
+  await page.evaluate(()=>map.setView([49.5,10.93],17,{animate:false}));
+  await ebenen();
+  await page.screenshot({path:test.info().outputPath('wanderwege.png')});
+  // Abschalten: keine Routen mehr, der Schalter bleibt gespeichert
+  await page.click('#opts');
+  await page.locator('#kroute').uncheck();
+  await page.click('#dlg .primary');
+  await expect.poll(async()=>(await ebenen()).filter(id=>/route/.test(id)),{timeout:15000}).toEqual([]);
+  expect(await page.evaluate(()=>localStorage.getItem('rp.kroute'))).toBe('false');
+  expect(warn).toEqual([]);
+  expect(mlWarn).toEqual([]);
+  expect(errs).toEqual([]);
+});
+
+test('Wegzeichen aus osmc:symbol: Hintergrund, Form, Text, immer ein Bild',async({page})=>{
+  await start(page,{kstart:true});
+  await page.waitForFunction(()=>window.rpOsmcBild);
+  // Farbe [r,g,b] am Punkt (x, y) im 20×20-Raster (Bild in doppelter Auflösung)
+  const px=(sym,x,y)=>page.evaluate(([s,x,y])=>{const b=rpOsmcBild(s),i=((y*2)*b.width+x*2)*4;return [b.width,b.height,...b.data.slice(i,i+3)]},[sym,x,y]);
+  expect(await px('red:white:red_bar',10,10)).toEqual([40,40,0xd7,0x19,0x1c]);   // roter Balken
+  expect(await px('red:white:red_bar',10,4)).toEqual([40,40,255,255,255]);       // weißer Grund
+  expect(await px('green:white:green_triangle',10,14)).toEqual([40,40,0x2b,0x9a,0x3a]);
+  expect(await px('red:white:red_stripe',4,10)).toEqual([40,40,255,255,255]);
+  expect(await px('red:white:red_stripe',10,4)).toEqual([40,40,0xd7,0x19,0x1c]);
+  expect(await px('blue:blue_round',10,10)).toEqual([40,40,0x1f,0x5f,0xd6]);
+  // Text in Textfarbe (irgendwo blaue Pixel), leerer Vordergrund davor
+  expect(await page.evaluate(()=>{const b=rpOsmcBild('blue:white::Q:blue');for(let i=0;i<b.data.length;i+=4)if(b.data[i]<60&&b.data[i+2]>180)return true;return false})).toBe(true);
+  // Unsinn: trotzdem ein Bild (weißes Feld), sonst würde MapLibre warnen
+  expect(await px('x',10,10)).toEqual([40,40,255,255,255]);
+});

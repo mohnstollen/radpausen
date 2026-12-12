@@ -153,7 +153,7 @@ test('Zu Fuß: Gehzeit nach DIN 33466, ohne Fahrradladen und Reparaturstation, b
   await expect(rows(page)).toHaveCount(11);
   await expect(page.locator('#sum')).toContainText('7,2 km · 60 Hm · ca. 0 h 24 min bei 18 km/h');
   await page.click('#opts');
-  await page.locator('#dlg label').filter({hasText:'zu Fuß'}).click();
+  await page.locator('#dlg .modus label').filter({hasText:'zu Fuß'}).click();
   await expect(page.locator('#speedl')).toHaveText('Gehtempo in der Ebene (km/h)');
   await expect(page.locator('#speed')).toHaveValue('4');
   await expect(page.locator('#dinhinweis')).toBeVisible();
@@ -184,7 +184,7 @@ test('Zu Fuß: Gehzeit nach DIN 33466, ohne Fahrradladen und Reparaturstation, b
   await expect(page.locator('#sum')).toContainText('Gehzeit (5 km/h)');
   await expect(page.locator('body')).toHaveAttribute('data-modus','wandern');
   await page.click('#opts');
-  await page.locator('#dlg label').filter({hasText:'mit dem Rad'}).click();
+  await page.locator('#dlg .modus label').filter({hasText:'mit dem Rad'}).click();
   await expect(page.locator('#speed')).toHaveValue('18');
   await page.click('#dlg .primary');
   await expect(page.locator('#sum')).toContainText('ca. 0 h 24 min bei 18 km/h');

@@ -4,28 +4,33 @@
 Ablauf im Workflow (.github/workflows/karten.yml):
   1. Planetiler baut aus dem OSM-Auszug (Standard: Deutschland) eine Vektorkarte im
      OpenMapTiles-Schema, Zoom 0–14 (karte.pmtiles).
-  2. Dieses Skript nimmt die Regionen aus dem Geofabrik-Verzeichnis (index-v1.json): alle Blätter
+  2. Planetiler baut mit dem eigenen Profil scripts/Routen.java die markierten Wander- und Radrouten
+     (Ebenen wanderroute, radroute; das OpenMapTiles-Schema kennt keine Routen-Relationen).
+     Mit --routen fügt dieses Skript sie in die Kacheln der Karte ein (routen_einfuegen).
+  3. Dieses Skript nimmt die Regionen aus dem Geofabrik-Verzeichnis (index-v1.json): alle Blätter
      unterhalb der gewählten Auszüge. Für Deutschland sind das die Bundesländer, in Bayern,
      Baden-Württemberg und Nordrhein-Westfalen die Regierungsbezirke (Mittelfranken, Oberbayern …) –
      dieselbe Einteilung wie bei OsmAnd.
-  3. `pmtiles extract` schneidet je Region alle Kacheln heraus, die sie berühren. Weil alle Regionen
+  4. `pmtiles extract` schneidet je Region alle Kacheln heraus, die sie berühren. Weil alle Regionen
      aus derselben Karte stammen, sind Kacheln im Grenzgebiet in beiden Regionen gleich; die App
      nimmt einfach die erste Region, die eine Kachel hat.
-  4. karten.json listet die Regionen mit Größe, Prüfsumme und vereinfachtem Umriss (für den
+  5. karten.json listet die Regionen mit Größe, Prüfsumme und vereinfachtem Umriss (für den
      Standort-Vorschlag, den Hinweis an der Strecke und den Download-Dialog in karten.js).
 
 Aufruf:
   python3 build_karten.py --index index-v1.json --auszug europe/germany --karte karte.pmtiles \\
-      --pmtiles ./pmtiles --aus karten/ --version 2026-12-02 \\
+      --routen routen.pmtiles --pmtiles ./pmtiles --aus karten/ --version 2026-12-02 \\
       --url https://github.com/<user>/radpausen/releases/download/karten-2026-12-02/
 """
 import argparse
+import gzip
 import hashlib
 import json
 import math
 import os
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from urllib.parse import urlparse
 
@@ -125,6 +130,65 @@ def sha256(pfad):
     return h.hexdigest()
 
 
+def _kacheln(pfad):
+    """(Kopf, Metadaten, Kacheln als Folge (tile_id, Bytes) in aufsteigender Reihenfolge)"""
+    from pmtiles.reader import MmapSource, Reader, all_tiles
+    from pmtiles.tile import zxy_to_tileid
+    f = open(pfad, 'rb')
+    r = Reader(MmapSource(f))
+
+    def folge():
+        try:
+            for (z, x, y), d in all_tiles(r.get_bytes):
+                yield zxy_to_tileid(z, x, y), d
+        finally:
+            f.close()
+    return r.header(), r.metadata(), folge()
+
+
+def routen_einfuegen(karte, routen, ziel):
+    """Die Ebenen aus routen (PMTiles) in die Kacheln von karte einfügen → ziel.
+
+    Eine Vektorkachel (Protobuf) ist eine Liste von Ebenen; zwei Kacheln hintereinander gehängt sind
+    wieder eine gültige Kachel mit den Ebenen beider. Kacheln ohne Routen werden unverändert
+    übernommen, die Metadaten bekommen die zusätzlichen Ebenen (vector_layers).
+    """
+    from pmtiles.tile import Compression
+    from pmtiles.writer import Writer
+    kopf, meta, basis = _kacheln(karte)
+    kopf_r, meta_r, zusatz = _kacheln(routen)
+    gz = kopf['tile_compression']
+    if gz not in (Compression.GZIP, Compression.NONE) or kopf_r['tile_compression'] != gz:
+        raise SystemExit(f'Kachelkompression passt nicht: {kopf["tile_compression"]} / {kopf_r["tile_compression"]}')
+    auf = (lambda d: gzip.decompress(d)) if gz == Compression.GZIP else (lambda d: d)
+    zu = (lambda d: gzip.compress(d, mtime=0)) if gz == Compression.GZIP else (lambda d: d)
+    n = 0
+    with open(ziel, 'wb') as f:
+        w = Writer(f)
+        # Zwischendatei für die Kacheldaten neben dem Ziel (im Workflow die große Platte), nicht in /tmp
+        w.tile_f.close()
+        w.tile_f = tempfile.TemporaryFile(dir=os.path.dirname(os.path.abspath(ziel)))
+        b, z = next(basis, None), next(zusatz, None)
+        # Beide Folgen sind nach tile_id sortiert: zusammen durchgehen
+        while b or z:
+            if z is None or (b and b[0] < z[0]):
+                w.write_tile(*b)
+                b = next(basis, None)
+            elif b is None or z[0] < b[0]:
+                w.write_tile(*z)
+                z = next(zusatz, None)
+            else:
+                w.write_tile(b[0], zu(auf(b[1]) + auf(z[1])))
+                n += 1
+                b, z = next(basis, None), next(zusatz, None)
+        meta = dict(meta)
+        namen = {e.get('id') for e in meta.get('vector_layers', [])}
+        meta['vector_layers'] = meta.get('vector_layers', []) + [e for e in meta_r.get('vector_layers', []) if e.get('id') not in namen]
+        w.finalize(kopf, meta)
+    print(f'Routen in {n} Kacheln eingefügt', file=sys.stderr)
+    return n
+
+
 def pmtiles_extract(pmtiles, karte, region_json, ziel):
     subprocess.run([pmtiles, 'extract', karte, ziel, f'--region={region_json}'], check=True)
 
@@ -157,6 +221,7 @@ def main():
     ap.add_argument('--index', required=True, help='Geofabrik index-v1.json')
     ap.add_argument('--auszug', action='append', required=True, help='z. B. europe/germany (mehrfach möglich)')
     ap.add_argument('--karte', required=True, help='Vektorkarte aller Auszüge (PMTiles)')
+    ap.add_argument('--routen', help='Wander- und Radrouten (PMTiles von scripts/Routen.java), werden in die Karte eingefügt')
     ap.add_argument('--pmtiles', default='pmtiles', help='Programm pmtiles (go-pmtiles)')
     ap.add_argument('--aus', required=True, help='Ausgabeordner: <id>.pmtiles und karten.json')
     ap.add_argument('--url', required=True, help='Adresse, unter der die Dateien liegen (mit / am Ende)')
@@ -164,8 +229,15 @@ def main():
     a = ap.parse_args()
     with open(a.index) as f:
         regs = regionen(json.load(f), [x for s in a.auszug for x in s.split()])
-    k = bauen(regs, a.karte, a.aus, a.url, a.version,
+    karte = a.karte
+    if a.routen:
+        karte = os.path.join(a.aus, 'karte-mit-routen.pmtiles')
+        os.makedirs(a.aus, exist_ok=True)
+        routen_einfuegen(a.karte, a.routen, karte)
+    k = bauen(regs, karte, a.aus, a.url, a.version,
               lambda karte, rj, ziel: pmtiles_extract(a.pmtiles, karte, rj, ziel))
+    if a.routen:
+        os.remove(karte)
     with open(os.path.join(a.aus, 'karten.json'), 'w') as f:
         json.dump(k, f, ensure_ascii=False, separators=(',', ':'))
     print(f'{len(k["regionen"])} Regionen, zusammen {sum(r["bytes"] for r in k["regionen"]) / 2**30:.1f} GB', file=sys.stderr)

@@ -47,7 +47,10 @@ Oberfläche und Kommentare.
   aus `bsc300.html` – bei Protokolländerungen beide anpassen). Tests in `tests/geraet.spec.js`.
 - Höhenprofil: `hoehenprofil()` in index.html (Strecke in `#sum`, Planung in `#pprofil`).
 - `scripts/build_karten.py` – Regionen = Blätter im Geofabrik-Verzeichnis, `pmtiles extract` je
-  Region, schreibt `karten.json`. Workflow `.github/workflows/karten.yml` (Planetiler, Release
+  Region, schreibt `karten.json`; `--routen`: Kacheln aus `scripts/Routen.java` (Planetiler-Profil,
+  Ebenen `wanderroute`/`radroute`: rang, ref, name, osmc, mtb) per Byte-Verkettung einfügen
+  (`routen_einfuegen`). In karten.js Bänder je Modus, Wegzeichen per `styleimagemissing` →
+  `osmcBild()`, Schalter `rp.kroute`; Modus-Haken `rpModusGeaendert` wird verkettet. Workflow `.github/workflows/karten.yml` (Planetiler, Release
   `karten-<Datum>`); `pages.yml` übernimmt `karten.json` auf die Seite und baut die APK.
 - Testdaten: `tests/fixtures/make_karte.py` (→ `karte/`, `karte.pmtiles`, `karte-blaetter.pmtiles`),
   `tests/fixtures/karten.json`; Browser-Tests mit nachgebildeter Brücke in `tests/android.spec.js`.

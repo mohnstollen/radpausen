@@ -543,7 +543,7 @@ test('Wandern: eigene Profile mit Wegschwierigkeit, Gehzeit, Modus folgt der Rou
 
   // Aufs Rad gewechselt: Öffnen oder Bearbeiten der Wanderroute schaltet wieder auf Wandern
   await page.click('#opts');
-  await page.locator('#dlg label').filter({hasText:'mit dem Rad'}).click();
+  await page.locator('#dlg .modus label').filter({hasText:'mit dem Rad'}).click();
   await page.click('#dlg .primary');
   await expect(page.locator('#sum')).toContainText('km/h');
   await expect(page.locator('#sum')).not.toContainText('Gehzeit');
