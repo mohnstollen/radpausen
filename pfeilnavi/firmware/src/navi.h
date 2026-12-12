@@ -26,14 +26,17 @@ struct Hinweis {
 // Route in lokalen Metern: x nach Osten, y nach Norden, Ursprung = erster Punkt.
 // Eine feste Projektion für die ganze Route reicht: Position und Route werden gleich verzerrt,
 // Winkel in der Nähe stimmen auf etwa 1°.
+// Die Felder liegen auf dem Heap, in vier Blöcken zu höchstens 32 KB: Der klassische ESP32 (CYD)
+// hat für statische Daten zu wenig Platz und keinen zusammenhängenden Block von 110 KB.
 struct Route {
   uint16_t n = 0, nh = 0;
   int32_t lat0 = 0, lon0 = 0;  // 1e-5 Grad
   float kx = 0, ky = 0;        // Meter je 1e-5 Grad
   uint32_t crc = 0;            // Kennung der Route (CRC aus der Datei)
   char name[17] = {0};
-  float x[MAX_PUNKTE], y[MAX_PUNKTE], s[MAX_PUNKTE];
-  Hinweis h[MAX_HINWEISE];
+  float *x = nullptr, *y = nullptr, *s = nullptr;  // je MAX_PUNKTE
+  Hinweis* h = nullptr;                             // MAX_HINWEISE
+  bool anlegen();  // Speicher holen (routeLesen tut es bei Bedarf selbst); false = zu wenig
   float laenge() const { return n ? s[n - 1] : 0; }
 };
 

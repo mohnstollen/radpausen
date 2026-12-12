@@ -1,7 +1,8 @@
 # Pfeilnavi
 
 Ein kleines Navi für den Lenker. Es zeigt nur einen Pfeil. Die Route liegt auf dem Gerät, unterwegs
-braucht es kein Handy. Gebaut wird es aus ESP32, GPS, Akku, Anzeige und einem gedruckten Gehäuse.
+braucht es kein Handy. Gebaut wird es aus ESP32, GPS, Akku, Anzeige und einem gedruckten Gehäuse – oder für den schnellen
+Prototyp aus einem „Cheap Yellow Display“ (CYD) plus GPS, siehe [Variante CYD](#variante-cyd).
 Die Route kommt einmal per Bluetooth aus dem Browser (`senden.html`), später auch aus Radpausen.
 
 **Stand: Skizze.** Die Firmware kompiliert, ist aber noch nie auf echter Hardware gelaufen.
@@ -22,7 +23,7 @@ Von links oben nach rechts unten:
 
 | Pfad | Was |
 |---|---|
-| `firmware/` | PlatformIO-Projekt für den Seeed XIAO ESP32-C3. `navi.cpp` (Kern, reines C++), `gps.cpp`, `anzeige.cpp`, `funk.cpp` (Bluetooth), `main.cpp` |
+| `firmware/` | PlatformIO-Projekt, Build-Ziele `sharp` und `rund` (XIAO ESP32-C3) sowie `cyd` und `cyd2usb` (Cheap Yellow Display). `navi.cpp` (Kern, reines C++), `gps.cpp`, `anzeige.cpp`, `funk.cpp` (Bluetooth), `main.cpp`, Belegung in `pins.h` |
 | `sender.js` | Strecke aufbereiten (vereinfachen, Abzweige schätzen, Format `PNV1`) und per Web Bluetooth senden |
 | `senden.html` | Seite zum Senden einer GPX-Datei (Chrome/Edge, auch am Handy) |
 | `protokoll.md` | Routenformat, Bluetooth-Dienst, wie der Pfeil berechnet wird |
@@ -70,6 +71,7 @@ Von den Sets (Einsätze, Litze) bleibt viel übrig.
 **Welche Anzeige?** Wer bei Tag fährt, nimmt „sharp“: Das Display ist reflektiv wie Papier,
 also in der Sonne perfekt, und hält lange durch. Wer auch im Dunkeln fährt, nimmt „rund“. Beide
 Varianten nutzen dieselbe Firmware, nur ein anderes Build-Ziel (`pio run -e rund`).
+Wer schon ein CYD hat, kann ohne Löten mit der [Variante CYD](#variante-cyd) anfangen.
 
 ## Verdrahtung
 
@@ -115,6 +117,67 @@ for t in oberteil unterteil dichtung tasterkappe stopfen; do openscad -D "teil=\
 Statt des Sattels geht eine Garmin-Halterung: `halter_an = false` setzen und eine Quarter-Turn-Platte
 (siehe Stückliste) unten ankleben oder im Slicer mit dem Unterteil vereinigen.
 
+## Variante CYD
+
+Das „Cheap Yellow Display“ (ESP32-2432S028R) bringt ESP32 und Anzeige auf einer Platine mit: 2,8″,
+320 × 240 Pixel, resistiver Touch, Lichtsensor, RGB-LED und SD-Steckplatz. Dazu kommt nur das GPS.
+Für einen ersten Prototyp ist das ideal. Für das kleine Endgerät bleibt die XIAO-Variante besser,
+weil sie sparsamer ist, in der Sonne besser lesbar und kleiner.
+
+![Anzeige auf dem CYD](bilder/anzeige-cyd.png)
+
+**Anschluss:** Das GPS kommt mit einem 4-poligen Kabel (Molex PicoBlade 1,25 mm, liegt dem CYD
+meist bei) an den Stecker **CN1**. Gelötet wird nichts.
+
+| CN1 am CYD | GPS |
+|---|---|
+| GND | GND |
+| IO22 | RX |
+| IO27 | TX |
+| 3,3 V | VCC (das Modul muss mit 3,3 V laufen, siehe Stückliste) |
+
+**Bedienung:**
+- **Taster:** Statt eines eigenen Tasters dient die **BOOT-Taste** – oder ein Tipp irgendwo auf den Bildschirm. Der Touch wird nur als „berührt“ ausgewertet (Leitung PENIRQ an IO36), Koordinaten braucht es nicht.
+- **Einschalten aus dem Tiefschlaf:** mit BOOT.
+- **RGB-LED:** leuchtet rot, solange man abseits oder in die falsche Richtung fährt.
+
+**Strom:** Das CYD will 5 V. Ein LiPo direkt an VIN reicht nicht: Der Regler auf der Platine
+braucht etwa 1 V mehr, als er ausgibt. Es gibt drei Wege:
+1. **Powerbank am USB:** am einfachsten. Akkustand zeigt das Gerät dann „?“, und „Akku leer“ kommt nie.
+2. **LiPo mit Lade- und Boost-Modul auf 5 V** an VIN (Stecker P1), etwa ein IP5306- oder TP4056+MT3608-Modul, dazu ein Schalter in der Akkuleitung. Zum Messen einen Spannungsteiler 2 × 220 kΩ vom LiPo-Plus an **IO35** (Stecker P3) legen und in `platformio.ini` bei `[env:cyd]` `-DPIN_AKKU=35` ergänzen.
+3. **LiPo über einen 3,3-V-Regler mit wenig Spannungsverlust** (z. B. MCP1700) an 3,3 V: für Bastler.
+
+Im Tiefschlaf ziehen USB-Chip und Regler weiter Strom. Für längere Pausen deshalb wirklich
+ausschalten (Schalter bzw. Powerbank abziehen).
+
+**Verbrauch, geschätzt:** etwa 100–150 mA, je nach Helligkeit. Mit 2000 mAh hält das etwa 13–20 h.
+`-DLICHT_AUTO` dimmt nach dem Lichtsensor. Die Schwelle `LDR_DUNKEL` am Gerät prüfen:
+`pio device monitor` zeigt den Sensorwert alle 10 s.
+
+**Bauen:**
+
+```sh
+cd pfeilnavi/firmware
+pio run -e cyd -t upload       # CYD mit einer USB-Buchse (ILI9341)
+pio run -e cyd2usb -t upload   # Variante mit zwei USB-Buchsen (ST7789) – ungetestet
+```
+
+Steht das Bild auf dem Kopf, `-DCYD_DREHUNG=3` ergänzen.
+
+**Sonne:** Das TFT des Original-CYD verblasst in praller Sonne. Gelb auf Schwarz bei voller
+Helligkeit ist meist noch erkennbar. Bitte draußen ausprobieren, bevor du ein Gehäuse baust.
+Eine matte Schutzfolie hilft gegen Spiegelungen.
+
+**Zusätzlich zum CYD brauchst du:**
+- das GPS (Stückliste Nr. 3)
+- das Kabel für CN1
+- eine Powerbank oder einen LiPo mit Lade- und Boost-Modul und Schalter
+- ein Gehäuse mit Lenkerhalter
+
+`gehaeuse.scad` passt nicht auf das CYD. Fertige CYD-Gehäuse gibt es viele zum Drucken (Suche
+„CYD case“ bei Printables oder MakerWorld). Das GPS gehört mit der Antenne nach oben neben oder
+über die Platine, nicht hinter den Akku.
+
 ## Firmware
 
 ```sh
@@ -149,9 +212,9 @@ Mit 1000 mAh hält das etwa 20 h (sharp) bzw. 12–15 h (rund).
 ## Prüfen ohne Hardware
 
 ```sh
-cd pfeilnavi/firmware && pio run -e sharp -e rund   # kompiliert beide Varianten
+cd pfeilnavi/firmware && pio run -e sharp -e rund -e cyd -e cyd2usb   # kompiliert alle Varianten
 make -C pfeilnavi/pruefung                           # Navigationskern gegen Testrouten
-make -C pfeilnavi/pruefung vorschau                  # alle Anzeigen → pruefung/build/vorschau.png
+make -C pfeilnavi/pruefung vorschau                  # alle Anzeigen → pruefung/build/vorschau.png und vorschau-cyd.png
 npx playwright test tests/pfeilnavi.spec.js          # Sendeseite mit nachgebildetem Gerät
 ```
 
@@ -172,6 +235,10 @@ npx playwright test tests/pfeilnavi.spec.js          # Sendeseite mit nachgebild
 
 ## Offen / nächste Schritte
 
+- **CYD:**
+  - ob PENIRQ des Touch ohne weitere Einstellung meldet
+  - die Richtung des Lichtsensors
+  - ob der Heap nach dem Bluetooth-Start reicht (Route und Puffer, etwa 150 KB, werden vorher geholt)
 - **Auf echter Hardware ausprobieren:**
   - Baudrate des GPS (die Firmware sucht sie selbst)
   - ob das Fahrrad-Modell des M10 angenommen wird

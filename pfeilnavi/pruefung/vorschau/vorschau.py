@@ -15,6 +15,9 @@ for i, (n, im) in enumerate(bilder):
         im = Image.composite(im, Image.new('L', im.size, 60), m)
     bogen.paste(im, (x, y))
     d.text((x, y + h + 2), n.split('_', 1)[1].replace('_', ' '), fill=255)
-bogen = bogen.resize((bogen.width * 2, bogen.height * 2), Image.NEAREST)
+if os.environ.get('FARBE'):  # leuchtende Anzeige: gelb auf schwarz
+    bogen = Image.merge('RGB', [bogen.point(lambda v, k=k: int(255 * k) if v == 0 else 0 if v == 255 else v) for k in (1, 0.88, 0)])
+skal = 1 if b > 200 else 2
+bogen = bogen.resize((bogen.width * skal, bogen.height * skal), Image.NEAREST)
 bogen.save(ziel)
 print(ziel, bogen.size)

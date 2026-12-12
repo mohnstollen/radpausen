@@ -14,7 +14,7 @@ struct Status {
 };
 
 void beginnen(const char* name);
-uint8_t* puffer();             // Puffer für eine ganze Routendatei (pn::max_bytes())
+uint8_t* puffer();             // Puffer für eine ganze Routendatei (pn::max_bytes()), nullptr = kein RAM
 float empfang();               // Anteil 0…1 während eines Empfangs, sonst < 0
 bool fertig(size_t& n);        // true (einmal), wenn eine vollständige, geprüfte Route im Puffer liegt
 void gespeichert(bool ok);     // Antwort an den Sender, nachdem fertig() true war

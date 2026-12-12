@@ -63,8 +63,9 @@ Oberfläche und Kommentare.
 
 ## Pfeilnavi (eigenes Gerät)
 
-- `pfeilnavi/` – Lenker-Navi aus XIAO ESP32-C3 + u-blox M10 + Sharp-Memory-LCD (oder rundes GC9A01), zeigt nur
-  einen Pfeil, Route liegt auf dem Gerät. `firmware/` (PlatformIO, `pio run -e sharp|rund`): Kern `navi.cpp`
+- `pfeilnavi/` – Lenker-Navi aus XIAO ESP32-C3 + u-blox M10 + Sharp-Memory-LCD (oder rundes GC9A01), oder CYD
+  (ESP32-2432S028R, GPS an CN1), zeigt nur einen Pfeil, Route liegt auf dem Gerät. `firmware/` (PlatformIO,
+  `pio run -e sharp|rund|cyd|cyd2usb`, Belegung in `pins.h`, Route-Felder auf dem Heap): Kern `navi.cpp`
   reines C++ (Route `PNV1` lesen, Position auf der Route, Pfeil), `funk.cpp` BLE (NimBLE 2.x), `gps.cpp`,
   `anzeige.cpp` (Adafruit_GFX). `sender.js` baut die Bytes (Douglas-Peucker, Abzweige wie
   `hinweiseGeometrie()` oder aus Kurzform `h`) und sendet per Web Bluetooth; Seite `senden.html`.

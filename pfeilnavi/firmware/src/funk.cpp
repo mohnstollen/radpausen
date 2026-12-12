@@ -16,7 +16,7 @@ namespace funk {
 enum : uint8_t { BEGINN = 0x01, ENDE = 0x02, OK = 0x81, FEHLER = 0x82 };
 enum : uint8_t { F_ZU_KURZ = 1, F_KENNUNG, F_PRUEFSUMME, F_ZU_GROSS, F_INHALT, F_LUECKE, F_SPEICHERN };
 
-static uint8_t buf[pn::max_bytes()];
+static uint8_t* buf = nullptr;  // pn::max_bytes(), auf dem Heap (siehe navi.h)
 static volatile size_t laenge = 0, empfangen = 0;
 static volatile uint32_t crcSoll = 0;
 static volatile bool aktiv = false, bereit = false;
@@ -48,7 +48,7 @@ class SteuerRuf : public NimBLECharacteristicCallbacks {
       uint32_t n, crc;
       memcpy(&n, v.data() + 1, 4);
       memcpy(&crc, v.data() + 5, 4);
-      if (n > sizeof buf) return abbrechen(F_ZU_GROSS);
+      if (!buf || n > pn::max_bytes()) return abbrechen(F_ZU_GROSS);
       if (n < pn::KOPF + 4) return abbrechen(F_ZU_KURZ);
       laenge = n;
       crcSoll = crc;
@@ -110,6 +110,7 @@ class StatusRuf : public NimBLECharacteristicCallbacks {
 };
 
 void beginnen(const char* name) {
+  puffer();
   NimBLEDevice::init(name);
   NimBLEDevice::setMTU(247);
   NimBLEDevice::setPower(3);  // dBm – reicht für das Handy daneben
@@ -129,7 +130,10 @@ void beginnen(const char* name) {
   a->start();
 }
 
-uint8_t* puffer() { return buf; }
+uint8_t* puffer() {
+  if (!buf) buf = (uint8_t*)malloc(pn::max_bytes());
+  return buf;
+}
 float empfang() { return aktiv && laenge ? (float)empfangen / laenge : -1; }
 bool verbunden() { return NimBLEDevice::getServer()->getConnectedCount() > 0; }
 

@@ -2,6 +2,7 @@
 #include "navi.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace pn {
@@ -28,6 +29,14 @@ uint32_t crc32(const uint8_t* d, size_t n, uint32_t crc) {
   return ~crc;
 }
 
+bool Route::anlegen() {
+  if (!x) x = (float*)malloc(sizeof(float) * MAX_PUNKTE);
+  if (!y) y = (float*)malloc(sizeof(float) * MAX_PUNKTE);
+  if (!s) s = (float*)malloc(sizeof(float) * MAX_PUNKTE);
+  if (!h) h = (Hinweis*)malloc(sizeof(Hinweis) * MAX_HINWEISE);
+  return x && y && s && h;
+}
+
 Fehler routeLesen(const uint8_t* d, size_t len, Route* r) {
   if (len < KOPF + 4) return Fehler::ZU_KURZ;
   if (memcmp(d, "PNV1", 4) != 0) return Fehler::KENNUNG;
@@ -42,6 +51,7 @@ Fehler routeLesen(const uint8_t* d, size_t len, Route* r) {
     if (i && u16(q) < u16(q - 6)) return Fehler::INHALT;  // Hinweise der Reihe nach
   }
   if (!r) return Fehler::OK;
+  if (!r->anlegen()) return Fehler::ZU_GROSS;
 
   r->n = n;
   r->nh = nh;

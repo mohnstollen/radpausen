@@ -1,7 +1,8 @@
-// Pfeilnavi – Firmware für Seeed XIAO ESP32-C3 + u-blox-M10-GPS + Anzeige.
+// Pfeilnavi – Firmware für Seeed XIAO ESP32-C3 oder CYD (ESP32-2432S028R) + u-blox-M10-GPS + Anzeige.
 // Die Route liegt auf dem Gerät (LittleFS /route.bin). Unterwegs braucht es kein Handy.
 //
 // Bedienung (ein Taster):  kurz = Akkustand zeigen · 2 s halten = aus · drücken im Aus = an
+// CYD: Taster = BOOT-Taste oder irgendwo aufs Display tippen; einschalten mit BOOT.
 // Aufbau und Ablauf: pfeilnavi/README.md, Bluetooth und Format: pfeilnavi/protokoll.md.
 #include <Arduino.h>
 #include <LittleFS.h>
@@ -14,7 +15,7 @@
 #include "navi.h"
 #include "pins.h"
 
-static pn::Route route;  // ~110 KB, statisch
+static pn::Route route;  // Felder ~110 KB auf dem Heap, vor Bluetooth angelegt (setup)
 static pn::Navi navi;
 static bool routeDa = false;
 
@@ -26,9 +27,54 @@ static const char* DATEI = "/route.bin";
 
 /* ---------- Akku ---------- */
 static int akkuMv() {
+#if PIN_AKKU >= 0
   uint32_t s = 0;
   for (int i = 0; i < 8; i++) s += analogReadMilliVolts(PIN_AKKU);
   return s / 8 * 2;  // Teiler 1:2
+#else
+  return 0;  // nicht messbar (Powerbank): Anzeige „?“, nie „Akku leer“
+#endif
+}
+
+/* ---------- Taster, Touch, LED ---------- */
+static bool gedrueckt() {
+#if PIN_TOUCH_IRQ >= 0
+  if (digitalRead(PIN_TOUCH_IRQ) == LOW) return true;
+#endif
+  return digitalRead(PIN_TASTER) == LOW;
+}
+
+#if PIN_TOUCH_IRQ >= 0
+// XPT2046 einmal ansprechen (Messbefehl mit PD = 00): danach meldet PENIRQ jede Berührung.
+// Koordinaten braucht das Pfeilnavi nicht – der ganze Bildschirm ist ein Taster.
+static void touchBereit() {
+  pinMode(PIN_TOUCH_CS, OUTPUT);
+  pinMode(PIN_TOUCH_CLK, OUTPUT);
+  pinMode(PIN_TOUCH_MOSI, OUTPUT);
+  pinMode(PIN_TOUCH_MISO, INPUT);
+  pinMode(PIN_TOUCH_IRQ, INPUT);
+  digitalWrite(PIN_TOUCH_CLK, LOW);
+  digitalWrite(PIN_TOUCH_CS, LOW);
+  const uint32_t befehl = 0xD0u << 16;  // 8 Bit Befehl, 16 Takte für die Antwort
+  for (int i = 23; i >= 0; i--) {
+    digitalWrite(PIN_TOUCH_MOSI, (befehl >> i) & 1);
+    digitalWrite(PIN_TOUCH_CLK, HIGH);
+    delayMicroseconds(2);
+    digitalWrite(PIN_TOUCH_CLK, LOW);
+    delayMicroseconds(2);
+  }
+  digitalWrite(PIN_TOUCH_CS, HIGH);
+}
+#endif
+
+// RGB-LED (CYD): rot abseits oder falsche Richtung, sonst aus – auch aus dem Augenwinkel sichtbar
+static void led(const pn::Pfeil& p) {
+#if PIN_LED_ROT >= 0
+  bool rot = p.art == pn::Anzeige::ABSEITS || p.art == pn::Anzeige::WENDEN;
+  digitalWrite(PIN_LED_ROT, rot ? LOW : HIGH);
+#else
+  (void)p;
+#endif
 }
 static int akkuProzent(int mv) {  // grobe Entladekurve einer LiPo-Zelle
   static const int tab[][2] = {{4180, 100}, {4060, 90}, {3980, 80}, {3920, 70}, {3870, 60}, {3830, 50},
@@ -75,10 +121,15 @@ static void ausschalten() {
   rtcRoute = routeDa ? route.crc : 0;
   anzeige::meldung("Aus");
   gps::schlafen();
-  while (digitalRead(PIN_TASTER) == LOW) delay(10);  // loslassen abwarten, sonst gleich wieder an
+  while (gedrueckt()) delay(10);  // loslassen abwarten, sonst gleich wieder an
   delay(300);
   anzeige::aus();
-#if ESP_IDF_VERSION_MAJOR >= 6  // Pull-up hält ESP-IDF im Schlaf selbst (ESP_SLEEP_GPIO_ENABLE_INTERNAL_RESISTORS)
+#if PIN_LED_ROT >= 0
+  digitalWrite(PIN_LED_ROT, HIGH);
+#endif
+#if CONFIG_IDF_TARGET_ESP32  // CYD: BOOT-Taste (GPIO 0, Pull-up auf der Platine)
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_TASTER, 0);
+#elif ESP_IDF_VERSION_MAJOR >= 6  // Pull-up hält ESP-IDF im Schlaf selbst (ESP_SLEEP_GPIO_ENABLE_INTERNAL_RESISTORS)
   esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL << PIN_TASTER, ESP_GPIO_WAKEUP_GPIO_LOW);
 #else
   esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_TASTER, ESP_GPIO_WAKEUP_GPIO_LOW);
@@ -91,6 +142,15 @@ void setup() {
   setCpuFrequencyMhz(80);  // reicht dicke, spart Strom
   Serial.begin(115200);
   pinMode(PIN_TASTER, INPUT_PULLUP);
+#if PIN_TOUCH_IRQ >= 0
+  touchBereit();
+#endif
+#if PIN_LED_ROT >= 0
+  for (int p : {PIN_LED_ROT, PIN_LED_GRUEN, PIN_LED_BLAU}) {
+    pinMode(p, OUTPUT);
+    digitalWrite(p, HIGH);  // aus
+  }
+#endif
   analogReadResolution(12);
   anzeige::beginnen();
 
@@ -101,6 +161,12 @@ void setup() {
     ausschalten();
   }
 
+  // Große Blöcke zuerst holen, solange der Heap noch frei ist (vor Bluetooth)
+  if (!route.anlegen() || !funk::puffer()) {
+    anzeige::meldung("Zu wenig RAM");
+    Serial.printf("Zu wenig RAM, frei: %u\n", (unsigned)ESP.getFreeHeap());
+    while (true) delay(1000);
+  }
   if (!LittleFS.begin(true)) Serial.println("LittleFS geht nicht");
   routeDa = routeLaden();
   funk::beginnen("Pfeilnavi");
@@ -115,7 +181,7 @@ void loop() {
   const uint32_t jetzt = millis();
 
   // Taster: kurz = Akku, lang = aus
-  bool unten = digitalRead(PIN_TASTER) == LOW;
+  bool unten = gedrueckt();
   if (unten && !tasterAb) tasterAb = jetzt;
   if (unten && tasterAb && jetzt - tasterAb > 2000) ausschalten();
   if (!unten && tasterAb) {
@@ -151,6 +217,7 @@ void loop() {
       ausschalten();
     }
   }
+  led(p);
   if (akkuBis > jetzt) anzeige::akkuZeigen(akku);
   else anzeige::pfeil(p, akku, blink);
 

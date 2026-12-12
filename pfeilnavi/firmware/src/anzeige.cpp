@@ -9,21 +9,50 @@
 
 #include "pins.h"
 
-#if defined(ANZEIGE_VORSCHAU)  // auf dem Rechner (pruefung/vorschau): nur in den Puffer, wie Sharp
-static GFXcanvas1 bild(168, 144);
+#if defined(ANZEIGE_VORSCHAU)  // auf dem Rechner (pruefung/vorschau): nur in den Puffer
+#ifndef VORSCHAU_B
+#define VORSCHAU_B 168
+#define VORSCHAU_H 144
+#endif
+static GFXcanvas1 bild(VORSCHAU_B, VORSCHAU_H);
 static Adafruit_GFX& g = bild;
-static const int B = 168, H = 144;
+static const int B = VORSCHAU_B, H = VORSCHAU_H;
 static const uint16_t VG = 0, HG = 1;
 static void zeigen() {}
 namespace anzeige { const uint8_t* vorschauPuffer(int& b, int& h) { b = B; h = H; return bild.getBuffer(); } }
-#elif defined(ANZEIGE_RUND)
+#else
+#if defined(ANZEIGE_RUND) || defined(BOARD_CYD)
+// Farbige Anzeigen: erst in einen 1-Bit-Puffer zeichnen, dann zeilenweise am Stück senden (kein Flackern)
+#if defined(BOARD_CYD)
+static const int B = 320, H = 240;  // quer
+static SPIClass hspi(HSPI);
+#if defined(CYD_ST7789)              // Variante mit zwei USB-Buchsen
+#include <Adafruit_ST7789.h>
+static Adafruit_ST7789 tft(&hspi, PIN_CS, PIN_DC, -1);
+#else
+#include <Adafruit_ILI9341.h>
+static Adafruit_ILI9341 tft(&hspi, PIN_DC, PIN_CS, -1);
+#endif
+#else
 #include <Adafruit_GC9A01A.h>
-static Adafruit_GC9A01A tft(&SPI, PIN_CS, PIN_DC, -1);
-static GFXcanvas1 bild(240, 240);  // erst in den Puffer, dann am Stück senden (kein Flackern)
-static Adafruit_GFX& g = bild;
 static const int B = 240, H = 240;
+static Adafruit_GC9A01A tft(&SPI, PIN_CS, PIN_DC, -1);
+#endif
+static GFXcanvas1 bild(B, H);
+static Adafruit_GFX& g = bild;
 static const uint16_t VG = 1, HG = 0;
-static void zeigen() { tft.drawBitmap(0, 0, bild.getBuffer(), B, H, 0xFFE0 /* gelb */, 0x0000); }
+static void zeigen() {
+  static uint16_t zeile[B];
+  const uint8_t* p = bild.getBuffer();
+  const int bpz = (B + 7) / 8;
+  tft.startWrite();
+  tft.setAddrWindow(0, 0, B, H);
+  for (int y = 0; y < H; y++) {
+    for (int x = 0; x < B; x++) zeile[x] = (p[y * bpz + (x >> 3)] & (0x80 >> (x & 7))) ? 0xFFE0 /* gelb */ : 0x0000;
+    tft.writePixels(zeile, B);
+  }
+  tft.endWrite();
+}
 #else
 #include <Adafruit_SharpMem.h>
 static Adafruit_SharpMem lcd(&SPI, PIN_CS, 168, 144, 2000000);
@@ -32,6 +61,8 @@ static const int B = 168, H = 144;
 static const uint16_t VG = 0 /* schwarz */, HG = 1;
 static void zeigen() { lcd.refresh(); }  // auch ohne Änderung ≥ 1×/s: hält das LCD gesund (VCOM)
 #endif
+#endif
+static const int TS = H >= 200 ? 2 : 1;  // Schriftgröße mit der Anzeige mitwachsen lassen
 
 namespace anzeige {
 
@@ -39,6 +70,17 @@ static const float GRAD = 0.0174533f;
 static uint16_t vg = VG, hg = HG;
 
 static void loeschen() { g.fillScreen(hg); }
+
+// Text waagrecht zentriert, y = Mitte der Zeile
+static void text(const char* s, int x, int y, int groesse) {
+  int16_t bx, by;
+  uint16_t w, h;
+  g.setTextSize(groesse);
+  g.setTextColor(vg);
+  g.getTextBounds(s, 0, 0, &bx, &by, &w, &h);
+  g.setCursor(x - w / 2, y - h / 2);
+  g.print(s);
+}
 
 // Dicke Linie mit runden Enden
 static void linie(float x0, float y0, float x1, float y1, float d, uint16_t f) {
@@ -69,7 +111,7 @@ static void spitze(float x, float y, float w, float k, uint16_t f, float innen =
 
 // Gerader Pfeil durch die Mitte, gedreht um w; hohl = Richtung unsicher (Stand, kein Fix)
 static void gerade(float w, bool hohl) {
-  const float cx = B / 2, cy = H / 2, r = H * 0.42f, d = H * 0.11f, k = d * 1.9f, rand = 4;
+  const float cx = B / 2, cy = H / 2, r = H * 0.42f, d = H * 0.11f, k = d * 1.9f, rand = 4 * TS;
   float dx = sinf(w * GRAD), dy = -cosf(w * GRAD);
   float sx = cx + dx * (r - d * 1.6f), sy = cy + dy * (r - d * 1.6f);
   float kx = cx + dx * (r - d * 1.8f), ky = cy + dy * (r - d * 1.8f);
@@ -117,10 +159,7 @@ static void kreisel(float w, int nr) {
   if (nr > 0) {
     char t[4];
     snprintf(t, sizeof t, "%d", nr);
-    g.setTextSize(3);
-    g.setTextColor(vg);
-    g.setCursor(cx - 8, cy - 10);
-    g.print(t);
+    text(t, cx, cy, 3 * TS);
   }
 }
 
@@ -138,30 +177,69 @@ static void ziel() {
 static void naehe(float bis, float vorlauf) {
   if (vorlauf <= 0) return;
   float a = 1 - fminf(1, bis / vorlauf);
-  int b = B * 0.6f, x = (B - b) / 2, y = H - 6;
-  g.drawRect(x, y, b, 5, vg);
-  g.fillRect(x, y, (int)(b * a), 5, vg);
+  int b = B * 0.6f, x = (B - b) / 2, hb = 5 * TS, y = H - hb - 1;
+  g.drawRect(x, y, b, hb, vg);
+  g.fillRect(x, y, (int)(b * a), hb, vg);
 }
 
 static void akkuKlein(int p) {
   if (p < 0 || p >= 15) return;  // nur, wenn er knapp wird
-  int x = B - 26, y = 4;
+  int x = B - 26 * TS, y = 4;
 #if defined(ANZEIGE_RUND)
-  x = B / 2 - 10;  // rund: oben in der Mitte, sonst abgeschnitten
+  x = B / 2 - 10 * TS;  // rund: oben in der Mitte, sonst abgeschnitten
 #endif
-  g.drawRect(x, y, 18, 9, vg);
-  g.fillRect(x + 18, y + 3, 2, 3, vg);
-  g.fillRect(x + 2, y + 2, max(1, 14 * p / 100), 5, vg);
+  g.drawRect(x, y, 18 * TS, 9 * TS, vg);
+  g.fillRect(x + 18 * TS, y + 3 * TS, 2 * TS, 3 * TS, vg);
+  g.fillRect(x + 2 * TS, y + 2 * TS, max(1, 14 * TS * p / 100), 5 * TS, vg);
+}
+
+// Hintergrundlicht (rund, CYD). CYD: mit LICHT_AUTO nach dem Lichtsensor – hell am Tag, gedimmt
+// in der Dämmerung. Die Richtung des Sensors (Wert steigt bei Dunkelheit) bitte am Gerät prüfen:
+// pio device monitor zeigt den Wert alle 10 s.
+#ifndef CYD_DREHUNG
+#define CYD_DREHUNG 1
+#endif
+#ifndef LDR_DUNKEL
+#define LDR_DUNKEL 1500
+#endif
+void licht(bool an) {
+#if defined(ANZEIGE_RUND) || defined(BOARD_CYD)
+  static int stufe = -1;
+  int soll = an ? 255 : 0;
+#if defined(BOARD_CYD) && defined(LICHT_AUTO)
+  static uint32_t zuletzt = 0;
+  int ldr = analogRead(PIN_LDR);
+  if (millis() - zuletzt > 10000) { Serial.printf("Lichtsensor: %d\n", ldr); zuletzt = millis(); }
+  if (an && ldr > LDR_DUNKEL) soll = 60;
+#endif
+  if (soll != stufe) {
+    pinMode(PIN_LICHT, OUTPUT);
+    analogWrite(PIN_LICHT, soll);
+    stufe = soll;
+  }
+#else
+  (void)an;
+#endif
 }
 
 void beginnen() {
 #if defined(ANZEIGE_VORSCHAU)
+#elif defined(BOARD_CYD)
+  hspi.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_CS);
+#if defined(CYD_ST7789)
+  tft.init(240, 320);
+  tft.setSPISpeed(40000000);
+#else
+  tft.begin(40000000);
+#endif
+  tft.setRotation(CYD_DREHUNG);  // quer; 3 = um 180° gedreht (USB-Buchse auf der anderen Seite)
+  tft.fillScreen(0);
+  licht(true);
 #elif defined(ANZEIGE_RUND)
   SPI.begin(PIN_SCK, -1, PIN_MOSI, -1);
   tft.begin(40000000);
   tft.fillScreen(0);
-  pinMode(PIN_LICHT, OUTPUT);
-  analogWrite(PIN_LICHT, 200);
+  licht(true);
 #else
   SPI.begin(PIN_SCK, -1, PIN_MOSI, -1);
   lcd.begin();
@@ -197,7 +275,7 @@ void pfeil(const pn::Pfeil& p, int akku, bool blink) {
     case Anzeige::WARTE_GPS: {
       // drei Punkte, einer davon dick: „sucht“
       int k = (millis() / 1000) % 3;
-      for (int i = 0; i < 3; i++) g.fillCircle(B / 2 + (i - 1) * 24, H / 2, i == k ? 8 : 4, vg);
+      for (int i = 0; i < 3; i++) g.fillCircle(B / 2 + (i - 1) * 24 * TS, H / 2, (i == k ? 8 : 4) * TS, vg);
       break;
     }
     case Anzeige::KEINE_ROUTE:
@@ -207,6 +285,7 @@ void pfeil(const pn::Pfeil& p, int akku, bool blink) {
       return;
   }
   akkuKlein(akku);
+  licht(true);
   zeigen();
   vg = VG;
   hg = HG;
@@ -216,31 +295,17 @@ void meldung(const char* z1, const char* z2) {
   vg = VG;
   hg = HG;
   loeschen();
-  g.setTextColor(vg);
-  g.setTextSize(2);
-  int16_t x, y;
-  uint16_t w, h;
-  g.getTextBounds(z1, 0, 0, &x, &y, &w, &h);
-  g.setCursor((B - w) / 2, H / 2 - (z2 ? 18 : 8));
-  g.print(z1);
-  if (z2) {
-    g.setTextSize(1);
-    g.getTextBounds(z2, 0, 0, &x, &y, &w, &h);
-    g.setCursor((B - w) / 2, H / 2 + 10);
-    g.print(z2);
-  }
+  text(z1, B / 2, H / 2 - (z2 ? 10 * TS : 0), 2 * TS);
+  if (z2) text(z2, B / 2, H / 2 + 12 * TS, TS);
   zeigen();
 }
 
 void fortschritt(float a) {
   loeschen();
-  g.setTextColor(vg);
-  g.setTextSize(2);
-  g.setCursor(B / 2 - 42, H / 2 - 24);
-  g.print("Empfang");
-  int b = B * 0.7f, x = (B - b) / 2;
-  g.drawRect(x, H / 2, b, 14, vg);
-  g.fillRect(x + 2, H / 2 + 2, (int)((b - 4) * fminf(1, fmaxf(0, a))), 10, vg);
+  text("Empfang", B / 2, H / 2 - 16 * TS, 2 * TS);
+  int b = B * 0.7f, x = (B - b) / 2, h = 14 * TS;
+  g.drawRect(x, H / 2, b, h, vg);
+  g.fillRect(x + 2, H / 2 + 2, (int)((b - 4) * fminf(1, fmaxf(0, a))), h - 4, vg);
   zeigen();
 }
 
@@ -249,23 +314,19 @@ void akkuZeigen(int p) {
   int b = B / 2, h = H / 4, x = (B - b) / 2, y = (H - h) / 2;
   g.drawRect(x, y, b, h, vg);
   g.drawRect(x + 1, y + 1, b - 2, h - 2, vg);
-  g.fillRect(x + b, y + h / 3, 6, h / 3, vg);
-  g.fillRect(x + 4, y + 4, (b - 8) * max(0, min(100, p)) / 100, h - 8, vg);
-  char t[8];
-  snprintf(t, sizeof t, "%d %%", p);
-  g.setTextColor(vg);
-  g.setTextSize(2);
-  g.setCursor(B / 2 - 24, y + h + 10);
-  g.print(t);
+  g.fillRect(x + b, y + h / 3, 6 * TS, h / 3, vg);
+  if (p >= 0) g.fillRect(x + 4, y + 4, (b - 8) * min(100, p) / 100, h - 8, vg);
+  char t[12];
+  if (p >= 0) snprintf(t, sizeof t, "%d %%", p);
+  else snprintf(t, sizeof t, "?");  // nicht messbar (Powerbank)
+  text(t, B / 2, y + h + 14 * TS, 2 * TS);
   zeigen();
 }
 
 void aus() {
   loeschen();
   zeigen();
-#if defined(ANZEIGE_RUND)
-  analogWrite(PIN_LICHT, 0);
-#endif
+  licht(false);
 }
 
 }  // namespace anzeige
