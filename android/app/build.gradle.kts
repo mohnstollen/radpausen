@@ -84,7 +84,7 @@ abstract class WebApp : DefaultTask() {
 
 val webApp = tasks.register<WebApp>("webApp") {
     quellen.from(fileTree(rootDir.resolve("..")) {
-        include("index.html", "karten.js", "routing.js", "icon-192.png", "vendor/**") // dieselbe Liste in pages.yml („Neue App-Version veröffentlichen“)
+        include("index.html", "karten.js", "routing.js", "geraet.js", "icon-192.png", "vendor/**") // dieselbe Liste in pages.yml („Neue App-Version veröffentlichen“)
     })
 }
 

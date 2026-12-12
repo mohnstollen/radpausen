@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var karten: Karten
     private lateinit var routing: Routing
+    private lateinit var bsc: Bsc300Sender
+    private var bscWartend: Bsc300Sender.Auftrag? = null
     private var geladen = false
     private val wartendeGpx = AtomicReference<String?>(null)
     private var dateiRueckruf: ValueCallback<Array<Uri>>? = null
@@ -57,6 +59,19 @@ class MainActivity : ComponentActivity() {
     private val standortRecht = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         standortAnfrage?.let { (herkunft, rueckruf) -> rueckruf.invoke(herkunft, r.values.any { it }, false) }
         standortAnfrage = null
+    }
+    private val bluetoothRecht = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val a = bscWartend ?: return@registerForActivityResult
+        bscWartend = null
+        if (bsc.fehlendeRechte().isEmpty()) {
+            bsc.senden(a)
+        } else {
+            bscMelden(
+                JSONObject().put("phase", "fehler")
+                    .put("text", "Ohne die Berechtigung „Geräte in der Nähe“ kann Radpausen den BSC300 nicht finden. Du kannst sie in den Android-Einstellungen der App erteilen.")
+                    .toString(),
+            )
+        }
     }
     private val speichernDialog = registerForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
         val text = speichernInhalt
@@ -72,6 +87,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         karten = Karten.von(this)
         routing = Routing(this)
+        bsc = Bsc300Sender(this)
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
 
         // Statusleiste in der Farbe der Kopfzeile, unten in der Farbe der Leiste „Karte | Liste“
@@ -153,7 +169,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        web.addJavascriptInterface(Bruecke(this, karten, routing), "RadpausenAndroid")
+        web.addJavascriptInterface(Bruecke(this, karten, routing, bsc), "RadpausenAndroid")
+        bsc.meldung = { j -> bscMelden(j) }
         karten.aenderung = {
             runOnUiThread { if (geladen) web.evaluateJavascript("window.rpKartenGeaendert&&rpKartenGeaendert()", null) }
         }
@@ -194,6 +211,8 @@ class MainActivity : ComponentActivity() {
         karten.aenderung = null
         routing.fertig = null
         routing.trennen()
+        bsc.meldung = null
+        if (bsc.laeuft) bsc.abbrechen()
         web.destroy()
         super.onDestroy()
     }
@@ -249,6 +268,21 @@ class MainActivity : ComponentActivity() {
     }
 
     /** BRouter starten (dort lädt man die Routingdaten), sonst im App-Store bzw. bei F-Droid anzeigen. */
+    /** BSC300: erst die Bluetooth-Rechte, dann senden (Bsc300Sender) */
+    fun bsc300Senden(a: Bsc300Sender.Auftrag) {
+        val fehlt = bsc.fehlendeRechte()
+        if (fehlt.isEmpty()) {
+            bsc.senden(a)
+        } else {
+            bscWartend = a
+            bluetoothRecht.launch(fehlt.toTypedArray())
+        }
+    }
+
+    private fun bscMelden(json: String) {
+        if (geladen) web.evaluateJavascript("window.rpBsc300&&rpBsc300($json)", null)
+    }
+
     fun brouterOeffnen() {
         packageManager.getLaunchIntentForPackage(Routing.PAKET)?.let { i ->
             try { startActivity(i); return } catch (e: ActivityNotFoundException) { /* weiter unten */ }
