@@ -2,6 +2,7 @@ package io.github.mohnstollen.radpausen
 
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import io.github.mohnstollen.radpausen.kern.Bsc300
 import io.github.mohnstollen.radpausen.kern.Routenauftrag
 import org.json.JSONObject
 
@@ -10,7 +11,12 @@ import org.json.JSONObject
  * der WebView und kehren sofort zurück; was die Oberfläche betrifft, geht an den Haupt-Thread.
  * Gegenstück und Beschreibung in karten.js und index.html.
  */
-class Bruecke(private val a: MainActivity, private val karten: Karten, private val routing: Routing) {
+class Bruecke(
+    private val a: MainActivity,
+    private val karten: Karten,
+    private val routing: Routing,
+    private val bsc: Bsc300Sender,
+) {
     /** {"version":"1.12","web":"https://…/radpausen/","kacheln":"/karte/{z}/{x}/{y}.pbf"} */
     @JavascriptInterface
     fun config(): String = JSONObject()
@@ -82,4 +88,40 @@ class Bruecke(private val a: MainActivity, private val karten: Karten, private v
     /** BRouter öffnen (Routingdaten laden) bzw. zum Installieren in den App-Store */
     @JavascriptInterface
     fun brouterOeffnen() = a.runOnUiThread { a.brouterOeffnen() }
+
+    /** BSC300: {"bluetooth":true|false,"laeuft":true|false} */
+    @JavascriptInterface
+    fun bsc300(): String = JSONObject().put("bluetooth", bsc.vorhanden()).put("laeuft", bsc.laeuft).toString()
+
+    /**
+     * Strecke an den BSC300 senden: {"name","punkte":[[lat,lon,höhe|null],…],"wegpunkte":[[lat,lon,"Name"],…]}.
+     * Rückgabe sofort: Fehlermeldung oder "". Fortschritt meldet window.rpBsc300({phase,text,anteil}).
+     */
+    @JavascriptInterface
+    fun bsc300Senden(auftrag: String): String = try {
+        val j = JSONObject(auftrag)
+        val p = j.getJSONArray("punkte")
+        require(p.length() in 2..200_000) { "Die Strecke hat zu wenige oder zu viele Punkte" }
+        val punkte = List(p.length()) { i ->
+            val q = p.getJSONArray(i)
+            val ele = if (q.length() > 2 && !q.isNull(2)) q.getDouble(2).takeIf { it.isFinite() } else null
+            Bsc300.Punkt(q.getDouble(0), q.getDouble(1), ele)
+        }
+        require(punkte.all { it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }) { "Ungültige Koordinaten" }
+        val w = j.optJSONArray("wegpunkte")
+        val wegpunkte = List(minOf(w?.length() ?: 0, 200)) { i ->
+            val q = w!!.getJSONArray(i)
+            Bsc300.Wegpunkt(q.getDouble(0), q.getDouble(1), q.optString(2, "Wegpunkt").take(60))
+        }
+        val name = j.optString("name").trim().ifEmpty { "Route" }
+        if (bsc.laeuft) "Es wird gerade schon gesendet" else {
+            a.runOnUiThread { a.bsc300Senden(Bsc300Sender.Auftrag(name, punkte, wegpunkte)) }
+            ""
+        }
+    } catch (e: Exception) {
+        e.message ?: "Ungültiger Auftrag"
+    }
+
+    @JavascriptInterface
+    fun bsc300Abbrechen() = bsc.abbrechen()
 }

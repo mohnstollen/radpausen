@@ -23,7 +23,7 @@ Oberfläche und Kommentare.
 ## Android-App und Offline-Karten
 
 - `android/` – Gradle-Projekt (Kotlin, ohne Compose). `app/`: WebView lädt die Web-App aus den
-  Assets (Task `webApp` kopiert index.html, karten.js, routing.js, vendor/ bei jedem Build) über
+  Assets (Task `webApp` kopiert index.html, karten.js, routing.js, geraet.js, vendor/ bei jedem Build) über
   `https://appassets.androidplatform.net/`; Brücke `RadpausenAndroid` in `Bruecke.kt`
   (index.html prüft `window.RadpausenAndroid` → `APP`); `Karten.kt` lädt Regionen per
   DownloadManager nach `getExternalFilesDir("karten")`, prüft SHA-256; `/karte/{z}/{x}/{y}.pbf`
@@ -38,6 +38,10 @@ Oberfläche und Kommentare.
   bindet den BRouter-Dienst (`btools.routingapp`, AIDL in `app/src/main/aidl/`), rechnet im
   Hintergrund, meldet per `rpRouteFertig(id)`; Prüfung der Aufträge in `kern/Routenauftrag.kt`.
   Tests mit nachgebildetem Dienst in `tests/routing.spec.js`.
+- `geraet.js` – nur in der App: Knopf „An BSC300 senden“ unter `#sum`, Dialog `#bscdlg`, Fortschritt
+  per `rpBsc300({phase,text,anteil})`. Brücke `bsc300()`, `bsc300Senden(json)`, `bsc300Abbrechen()`;
+  `Bsc300Sender.kt` (BLE-Ablauf, Rechte in MainActivity), Bytes in `kern/Bsc300.kt` (JUnit-Vektoren
+  aus `bsc300.html` – bei Protokolländerungen beide anpassen). Tests in `tests/geraet.spec.js`.
 - Höhenprofil: `hoehenprofil()` in index.html (Strecke in `#sum`, Planung in `#pprofil`).
 - `scripts/build_karten.py` – Regionen = Blätter im Geofabrik-Verzeichnis, `pmtiles extract` je
   Region, schreibt `karten.json`. Workflow `.github/workflows/karten.yml` (Planetiler, Release
