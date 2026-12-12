@@ -1,5 +1,5 @@
 // Routenplanung der Android-App (android/) mit BRouter: Punkte auf der Karte setzen, Profil
-// (Rennrad, Trekking, Gravel, MTB) und Schalter wählen; gerechnet wird offline vom Rechendienst
+// (Rad: Rennrad, Trekking, Gravel, MTB · zu Fuß: Wandern, Bergwandern) und Schalter wählen; gerechnet wird offline vom Rechendienst
 // der App BRouter (android/app/…/Routing.kt). Die fertige Route wird wie eine geöffnete GPX-Datei
 // zur Tour – mit Orten, Kilometern, Warnungen und Export.
 //
@@ -14,6 +14,13 @@
 // Profile und Schalter kommen aus den Profilen von BRouter (misc/profiles2/*.brf). Ein Schalter ist
 // [Kürzel, Beschriftung, Variable im Profil, Wert an, Wert aus, Grundstellung]. BRouter setzt die
 // Werte per „extraParams“ vor die erste `assign`-Zeile der Variable – nur Zahlen, kein true/false.
+// fest: Variablen, die das Profil immer setzt (Schalter gehen vor). m: Modus des Profils – die
+// Planung zeigt nur die Profile des Modus (S.modus in index.html, Rad oder zu Fuß).
+//
+// Wandern nutzt hiking-mountain.brf: SAC_scale_limit = schwierigste erlaubte Wegstufe (sac_scale,
+// 1 = T1 Wandern … 4 = T4 Alpinwandern), SAC_scale_preferred = bevorzugte Stufe,
+// hiking_routes_preference = Aufschlag auf Wege ohne Wanderroute (Faktor 1 + Wert), path_preference
+// = Aufschlag auf Straßen und Asphalt, iswet = matschige Wege meiden.
 'use strict';
 (()=>{
 const A=window.RadpausenAndroid;
@@ -52,26 +59,52 @@ const PROFILE={
     ['hoehe','Wenig Höhenmeter','consider_elevation',1,0,true],
     ['treppe','Treppen erlauben','allow_steps',1,0,false],
     ['faehre','Keine Fähren','allow_ferries',0,1,false]]},
+  wandern:{m:'wandern',l:'Wandern',e:'🥾',brf:'hiking-mountain',info:'Wander- und Feldwege, Pfade bis T2 (Bergwandern)',
+    fest:{SAC_scale_limit:2,SAC_scale_preferred:1},sch:[
+    ['markiert','Markierten Wanderwegen folgen','hiking_routes_preference',1,0.2,true],
+    ['natur','Naturwege statt Asphalt und Straßen','path_preference',3,0,true],
+    ['bergweg','Anspruchsvolle Bergwege erlauben (T3)','SAC_scale_limit',3,2,false],
+    ['hoehe','Wenig Höhenmeter','consider_elevation',1,0,false],
+    [...STADT,'consider_town',1,0,false],[...LEISE,'consider_noise',1,0,false],
+    [...WALD,'consider_forest',1,0,false],[...WASSER,'consider_river',1,0,false],
+    ['nass','Bei Nässe (matschige Wege meiden)','iswet',1,0,false],
+    ['treppe','Keine Treppen','allow_steps',0,1,false],
+    ['faehre','Keine Fähren','allow_ferries',0,1,false]]},
+  bergwandern:{m:'wandern',l:'Bergwandern',e:'⛰️',brf:'hiking-mountain',info:'Bergwege bevorzugt, bis T3 (anspruchsvolles Bergwandern)',
+    fest:{SAC_scale_limit:3,SAC_scale_preferred:2,path_preference:3},sch:[
+    ['markiert','Markierten Wanderwegen folgen','hiking_routes_preference',1,0.2,true],
+    ['alpin','Alpine Wege erlauben (T4, Trittsicherheit nötig)','SAC_scale_limit',4,3,false],
+    ['hoehe','Wenig Höhenmeter','consider_elevation',1,0,false],
+    ['nass','Bei Nässe (matschige Wege meiden)','iswet',1,0,false]]},
 };
+const MODUS_PROFIL={rad:'trekking',wandern:'wandern'};
 const AUTONAME=/-Route [\d.,]+ km$/;
 
-// Gewähltes Profil und Schalter je Profil bleiben gespeichert
-const E=Object.assign({profil:'trekking',an:{},eigene:[]},LS.get('routing',{}));
-/** Eingebautes oder eigenes Profil: {l, e, brf | text, sch, info} */
+// Gewähltes Profil (zuletzt gewähltes je Modus in „wahl“) und Schalter je Profil bleiben gespeichert
+const E=Object.assign({profil:'trekking',an:{},eigene:[],wahl:{}},LS.get('routing',{}));
+/** Eingebautes oder eigenes Profil: {l, e, m, brf | text, sch, fest, info} */
 function prof(k){
   if(PROFILE[k])return PROFILE[k];
   const x=E.eigene.find(x=>x.id===k);if(!x)return null;
-  if(x.text)return {l:x.l,e:'📄',brf:'remote',text:x.text,sch:x.sch||[],info:'Eigene BRouter-Profildatei',eigen:1};
+  if(x.text)return {l:x.l,e:'📄',m:x.m||'rad',brf:'remote',text:x.text,sch:x.sch||[],info:'Eigene BRouter-Profildatei',eigen:1};
   const b=PROFILE[x.basis]||PROFILE.trekking;
-  return {l:x.l,e:'⭐',brf:b.brf,sch:b.sch,info:'Eigenes Profil auf Basis '+b.l,basis:x.basis,eigen:1};
+  return {l:x.l,e:'⭐',m:b.m,brf:b.brf,sch:b.sch,fest:b.fest,info:'Eigenes Profil auf Basis '+b.l,basis:x.basis,eigen:1};
 }
-if(!prof(E.profil))E.profil='trekking';
+/** Modus eines Profils: rad oder wandern */
+const modusVon=k=>prof(k)?.m||'rad';
+/** Profil passend zum Modus wählen: das zuletzt dort gewählte, sonst das Standardprofil */
+function profilZumModus(){
+  if(prof(E.profil)&&modusVon(E.profil)===S.modus)return;
+  const w=E.wahl[S.modus];
+  E.profil=prof(w)&&modusVon(w)===S.modus?w:MODUS_PROFIL[S.modus];
+}
+profilZumModus();
 const P={aktiv:false,punkte:[],id:null,name:null,route:null,fehler:null,rechnet:false,auftrag:null,hinweis:'',veraendert:false,verlauf:[]};
 let dienst={installiert:true},warte=null,klickTimer=null,nr=0;
 
 const stand=pr=>Object.fromEntries(prof(pr).sch.map(s=>[s[0],E.an[pr]?.[s[0]]??s[5]]));
-const optionen=pr=>{const st=stand(pr);return Object.fromEntries(prof(pr).sch.map(s=>[s[2],st[s[0]]?s[3]:s[4]]))};
-const merken=()=>{if(!LS.set('routing',E))alert('Der Speicher ist voll.')};
+const optionen=pr=>{const st=stand(pr);return {...prof(pr).fest,...Object.fromEntries(prof(pr).sch.map(s=>[s[2],st[s[0]]?s[3]:s[4]]))}};
+const merken=()=>{E.wahl[modusVon(E.profil)]=E.profil;if(!LS.set('routing',E))alert('Der Speicher ist voll.')};
 
 /* ---------- Gespeicherte Routen ---------- */
 const routenListe=()=>LS.get('routen',[]);
@@ -94,6 +127,9 @@ function dienstPruefen(){try{dienst=JSON.parse(A.routing())||dienst}catch{}}
 
 /* ---------- Oberfläche ---------- */
 document.head.insertAdjacentHTML('beforeend',`<style>
+#pmodus{display:flex;gap:4px;margin-bottom:6px}
+#pmodus button{border:1px solid var(--line);background:none;border-radius:999px;padding:3px 10px;font-size:13px}
+#pmodus button[aria-pressed=true]{background:var(--chip);border-color:var(--acc);font-weight:600}
 #plan{position:absolute;left:8px;right:8px;bottom:8px;z-index:1000;background:var(--card);color:var(--fg);border-radius:12px;box-shadow:0 2px 14px rgba(0,0,0,.3);padding:8px 10px;max-height:62%;overflow:auto}
 @media(min-width:900px){#plan{right:408px;max-width:540px}}
 @media(max-width:899px){body[data-view=list] #plan{display:none}}
@@ -139,6 +175,7 @@ body[data-view=routen] #empty,body[data-view=routen] #tour{display:none!importan
 #pdlg .dlg-foot{gap:8px}
 </style>`);
 $('main').insertAdjacentHTML('beforeend',`<div id="plan" hidden role="region" aria-label="Route planen">
+  <div id="pmodus" role="group" aria-label="Unterwegs"><button type="button" data-m="rad">🚲 Rad</button><button type="button" data-m="wandern">🥾 Zu Fuß</button></div>
   <div class="pprof" role="group" aria-label="Profil"></div>
   <details id="popt"><summary>Optionen <span class="mut small" id="poptn"></span></summary><div id="pschalter"></div>
     <div class="pprofakt"><button type="button" class="ghost" id="pneu">⭐ Als eigenes Profil speichern …</button><button type="button" class="ghost" id="pdatei">📄 Profildatei laden …</button><button type="button" class="ghost" id="pumben" hidden>Umbenennen …</button><button type="button" class="ghost" id="ploesch" hidden>Profil löschen</button></div>
@@ -177,7 +214,8 @@ function fragen(titel,name,notiz){
 }
 
 function profilZeigen(){
-  const alle=[...Object.keys(PROFILE),...E.eigene.map(x=>x.id)];
+  for(const b of document.querySelectorAll('#pmodus button'))b.setAttribute('aria-pressed',b.dataset.m===S.modus);
+  const alle=[...Object.keys(PROFILE),...E.eigene.map(x=>x.id)].filter(k=>modusVon(k)===S.modus);
   $('.pprof').innerHTML=alle.map(k=>{const p=prof(k);return `<button type="button" data-p="${esc(k)}" aria-pressed="${k===E.profil}" title="${esc(p.info)}"><span aria-hidden="true">${p.e}</span> ${esc(p.l)}</button>`}).join('');
   $('.pprof [aria-pressed=true]')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   const pr=prof(E.profil),st=stand(E.profil);
@@ -201,7 +239,7 @@ function infoZeigen(){
   else if(P.punkte.length===1)h='Tippe auf das <b>Ziel</b>. Punkte lassen sich verschieben, antippen zum Entfernen.';
   else if(P.rechnet&&!r)h='Route wird berechnet …';
   if(r&&(!f||!dienst.installiert)){
-    const z=`<b>${fmtKm(r.km)} km</b>${r.up?` · ↑ ${r.up.toLocaleString('de-DE')} Hm`:''} · ${esc(prof(E.profil).l)}${P.rechnet?' <span class="mut">· wird neu berechnet …</span>':''}`;
+    const z=`<b>${fmtKm(r.km)} km</b>${r.up?` · ↑ ${r.up.toLocaleString('de-DE')} Hm`:''} · ${esc(prof(E.profil).l)} · ca. ${fmtDauer(r.std)}${P.rechnet?' <span class="mut">· wird neu berechnet …</span>':''}`;
     h=dienst.installiert?`<div>${z}</div><div class="mut small">Auf die Route tippen: Zwischenziel einfügen · daneben: Route verlängern. Punkte lassen sich verschieben.</div>`:h;
   }
   el.innerHTML=h;
@@ -325,7 +363,8 @@ window.rpRouteFertig=id=>{
 function auswerten(gpx){
   const t=prepTrack(parseGpx(gpx,'Route'));
   const km=gpx.match(/track-length\s*=\s*(\d+)/),up=gpx.match(/filtered ascend\s*=\s*(-?\d+)/);
-  return {gpx,pts:t.pts,cum:t.cum,km:km?+km[1]/1000:t.km,up:up?Math.max(0,+up[1]):t.up};
+  const h=zeitKurve(t.pts,t.cum).h;
+  return {gpx,pts:t.pts,cum:t.cum,km:km?+km[1]/1000:t.km,up:up?Math.max(0,+up[1]):t.up,std:h[h.length-1]};
 }
 /** Fehlertexte von BRouter für Menschen; knopf: „BRouter öffnen“ anbieten */
 function fehlerText(r){
@@ -342,7 +381,7 @@ function fehlerText(r){
   if(/timeout|killed|memory limit/i.test(t))
     return {text:'Die Berechnung hat zu lange gedauert. Setze Zwischenziele, dann rechnet BRouter kürzere Abschnitte.'};
   if(/not mapped|no track found|position/i.test(t))
-    return {text:'Keine Route gefunden. Liegt ein Punkt abseits befahrbarer Wege? Verschiebe ihn etwas.'};
+    return {text:`Keine Route gefunden. Liegt ein Punkt abseits ${S.modus==='wandern'?'begehbarer':'befahrbarer'} Wege? Verschiebe ihn etwas.`};
   if(r.art==='dienst')return {text:t,knopf:1};
   return {text:'BRouter: '+t};
 }
@@ -351,8 +390,9 @@ function fehlerText(r){
 function starten(bearbeiten){
   if(P.aktiv)return;
   dienstPruefen();
-  Object.assign(P,{aktiv:true,punkte:[],id:null,name:null,route:null,fehler:null,rechnet:false,auftrag:null,hinweis:'',veraendert:false,verlauf:[]});
   const pl=bearbeiten&&routeVon(S.track?.id);
+  if(pl&&prof(pl.pr))modusSetzen(modusVon(pl.pr)); // zu Fuß geplante Route: Wandern
+  Object.assign(P,{aktiv:true,punkte:[],id:null,name:null,route:null,fehler:null,rechnet:false,auftrag:null,hinweis:'',veraendert:false,verlauf:[]});
   if(pl){
     P.punkte=pl.p.map(q=>q.slice());P.id=pl.id;P.name=pl.name;
     if(prof(pl.pr)){E.profil=pl.pr;if(pl.an)E.an[pl.pr]=pl.an;merken()}
@@ -419,6 +459,7 @@ $('#planen3').onclick=()=>starten(false);
 $('#plan').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.p){if(!prof(b.dataset.p))return;E.profil=b.dataset.p;merken();profilZeigen();geaendert();return}
+  if(b.dataset.m){modusSetzen(b.dataset.m);return}
   if(b.dataset.a==='brouter'){A.brouterOeffnen();return}
   switch(b.id){
     case 'phier':startHier();break;
@@ -460,7 +501,7 @@ $('#pbrf').onchange=async e=>{
   if(text.length>200000||!/---context:global/.test(text)){alert('Das ist keine BRouter-Profildatei (.brf).');return}
   const a=await fragen('Profildatei übernehmen',f.name.replace(/\.brf$/i,''));if(!a)return;
   const id=neueId();
-  E.eigene.push({id,l:a.name.slice(0,40),text,sch:brfSchalter(text)});
+  E.eigene.push({id,l:a.name.slice(0,40),text,sch:brfSchalter(text),m:S.modus});
   E.profil=id;merken();profilZeigen();geaendert();
 };
 async function profilUmbenennen(){
@@ -471,7 +512,7 @@ async function profilUmbenennen(){
 function profilLoeschen(){
   const x=E.eigene.find(x=>x.id===E.profil);if(!x||!confirm(`Profil „${x.l}“ löschen?`))return;
   E.eigene=E.eigene.filter(y=>y!==x);delete E.an[x.id];
-  E.profil=PROFILE[x.basis]?x.basis:'trekking';merken();profilZeigen();geaendert();
+  E.profil=PROFILE[x.basis]?x.basis:MODUS_PROFIL[S.modus];merken();profilZeigen();geaendert();
 }
 
 /* ---------- Tab „Routen“ ---------- */
@@ -487,6 +528,7 @@ function routenZeigen(){
 /** Gespeicherte Route als aktuelle Strecke öffnen */
 function oeffnen(id){
   const r=routeVon(id);if(!r)return false;
+  if(prof(r.pr))modusSetzen(modusVon(r.pr));
   const t=prepTrack({id:r.id,name:r.name,pts:unpackPts(r.pts)});if(r.up)t.up=r.up;
   useTrack(t,true);return true;
 }
@@ -550,6 +592,12 @@ window.rpWiederDa=()=>{
   if(!P.aktiv)return;
   const war=dienst.installiert;dienstPruefen();
   if(dienst.installiert&&(!war||P.fehler)&&P.punkte.length>=2)geaendert(false);else infoZeigen();
+};
+// Modus gewechselt (Einstellungen oder Umschalter im Planungsfeld): passendes Profil wählen
+window.rpModusGeaendert=()=>{
+  const war=E.profil;profilZumModus();
+  if(E.profil!==war)merken();
+  if(P.aktiv){profilZeigen();geaendert()}
 };
 window.rpPlanung={starten,beenden,P};
 if(S.track)window.rpNachRender();

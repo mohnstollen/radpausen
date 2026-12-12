@@ -8,7 +8,9 @@ Oberfläche und Kommentare.
 ## Aufbau
 
 - `index.html` – die ganze App (Leaflet-Karte, Liste, Einstellungen-Dialog). Kategorien in `CAT`,
-  Kürzel identisch mit `scripts/build_data.py`.
+  Kürzel identisch mit `scripts/build_data.py`. Modus `S.modus` (`rad` | `wandern`, „zu Fuß“):
+  `modusSetzen()`; zu Fuß Gehzeit nach DIN 33466 (`zeitKurve`/`dauer`), ohne Kategorien mit `rad:1`
+  (`kats()`, `katAn()`).
 - `bsc300.html` – eigene Seite: GPX per Web Bluetooth an den iGPSPORT BSC300 senden. Kernfunktionen
   (CNX-Datei, Prüfsumme, Nachricht) im Skript `#core`, Protokoll in `docs/bsc300-protokoll.md`.
 - `sw.js` – App-Cache, Cache angesehener OSM-Kacheln, Web Share Target (`POST ./share`).
@@ -32,7 +34,8 @@ Oberfläche und Kommentare.
 - `karten.js` – nur in der App: Download-Dialog, Vorschlag beim ersten Start, Hinweis an der
   Strecke, MapLibre-Stil (OpenMapTiles-Schema).
 - `routing.js` – nur in der App: Routenplanung (Panel `#plan`, Profile `PROFILE` mit Schaltern =
-  BRouter-Variablen, eigene Profile in `rp.routing.eigene`: Basis + Schalter oder `.brf`-Text →
+  BRouter-Variablen, `fest` = immer gesetzte Variablen, `m:'wandern'` = Profil zu Fuß
+  (`hiking-mountain`), Umschalter `#pmodus`, zuletzt gewähltes Profil je Modus in `rp.routing.wahl`, eigene Profile in `rp.routing.eigene`: Basis + Schalter oder `.brf`-Text →
   `remoteProfile`), Tab „Routen“ (`#routen`, Ablage `rp.routen`: Punkte, Profil, Notiz, Strecke),
   Rundtour, „Als Zwischenziel“ im Orts-Popup (Haken `rpPopupAktion` in index.html). `Routing.kt`
   bindet den BRouter-Dienst (`btools.routingapp`, AIDL in `app/src/main/aidl/`), rechnet im
