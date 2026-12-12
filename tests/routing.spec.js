@@ -93,7 +93,7 @@ test('Route planen: Profil und Schalter, Punkte setzen, übernehmen und wieder b
   expect(a.profil).toBe('trekking');
   expect(a.optionen.stick_to_cycleroutes).toBe(1);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('rp.routing')))).toEqual(
-    {profil:'trekking',an:{rennrad:{verkehr:true},trekking:{radrouten:true}}});
+    {profil:'trekking',an:{rennrad:{verkehr:true},trekking:{radrouten:true}},eigene:[]});
   await page.evaluate(()=>__rpAntwort());
 
   // Übernehmen: wird zur Tour mit Orten
@@ -104,9 +104,12 @@ test('Route planen: Profil und Schalter, Punkte setzen, übernehmen und wieder b
   await expect(page.locator('#pois li[data-i]').first()).toBeVisible();
   const tours=await page.evaluate(()=>JSON.parse(localStorage.getItem('rp.tours')));
   expect(tours.length).toBe(1);
-  const plaene=await page.evaluate(()=>JSON.parse(localStorage.getItem('rp.plaene')));
-  const pl=plaene[tours[0].id];
-  expect(pl).toEqual({p:[[expect.any(Number),expect.any(Number)],[expect.any(Number),expect.any(Number)]],pr:'trekking',an:expect.objectContaining({radrouten:true,hoehe:true})});
+  const routen=await page.evaluate(()=>JSON.parse(localStorage.getItem('rp.routen')));
+  expect(routen.length).toBe(1);
+  const pl=routen[0];
+  expect(pl).toEqual(expect.objectContaining({id:tours[0].id,name:'Trekking-Route 4,3 km',km:4.3,up:87,pr:'trekking',prl:'Trekking',k:'',
+    p:[[expect.any(Number),expect.any(Number)],[expect.any(Number),expect.any(Number)]],an:expect.objectContaining({radrouten:true,hoehe:true})}));
+  expect(pl.pts.length).toBeGreaterThan(50);
   // Klick auf Pixel genau: etwa 5 m Toleranz
   [[49.5,10.92],[49.5,10.98]].forEach((q,i)=>{expect(pl.p[i][0]).toBeCloseTo(q[0],3);expect(pl.p[i][1]).toBeCloseTo(q[1],3)});
 
@@ -263,5 +266,229 @@ test('Im Browser ohne App gibt es keine Routenplanung',async({page})=>{
   await page.addInitScript(()=>{window.RP_NO_SW=true});
   await page.goto('/');
   await expect(page.locator('#empty')).toBeVisible();
-  await expect(page.locator('#planen, #planen2, #plan')).toHaveCount(0);
+  await expect(page.locator('#planen, #planen2, #plan, #routen, nav button[data-v=routen]')).toHaveCount(0);
+});
+
+test('Ort als Zwischenziel und Tab „Routen“: Name, Notiz, öffnen, bearbeiten, löschen',async({page})=>{
+  const errs=await start(page);
+  page.on('dialog',d=>d.accept());
+  await page.click('#planen2');
+  await page.evaluate(()=>map.setView([49.5,10.94],12,{animate:false}));
+  await tippen(page,49.5,10.90);
+  await tippen(page,49.5,10.98);
+  await neueRoute(page,1);
+  await page.evaluate(()=>__rpAntwort());
+  await page.click('#pok');
+  await expect(page.locator('#title')).toHaveText(/^Trekking-Route/);
+
+  // Ort aus der Liste: im Popup „Als Zwischenziel“ → Planung mit dem Ort an der passenden Stelle
+  await page.locator('#pois li[data-i]').filter({hasText:'Bäckerei Am Anger'}).click();
+  await page.getByRole('button',{name:'➕ Als Zwischenziel'}).click();
+  await expect(page.locator('#plan')).toBeVisible();
+  let a=await neueRoute(page,2);
+  const bk=await page.evaluate(()=>{const p=S.pois.find(p=>p.n==='Bäckerei Am Anger');return [p.lat,p.lon]});
+  expect(a.punkte.length).toBe(3);
+  expect(a.punkte[1]).toEqual(bk);
+  await expect(page.locator('#pinfo')).toContainText('„Bäckerei Am Anger“ ist jetzt Zwischenziel');
+  await page.evaluate(()=>__rpAntwort());
+  await expect(page.locator('.wp')).toHaveText(['S','1','Z']);
+  await expect(page.locator('.wp').nth(1).locator('..')).toHaveAttribute('title','Zwischenziel 1 · Bäckerei Am Anger');
+  await page.click('#pok');
+  let r=await page.evaluate(()=>JSON.parse(localStorage.getItem('rp.routen')));
+  expect(r.length).toBe(1);
+  expect(r[0].p[1]).toEqual([...bk.map(v=>Math.round(v*1e5)/1e5),'Bäckerei Am Anger']);
+
+  // Zweite Route
+  await page.click('#planen');
+  await page.evaluate(()=>map.setView([49.5,10.94],12,{animate:false}));
+  await tippen(page,49.51,10.92);
+  await tippen(page,49.51,10.96);
+  await neueRoute(page,3);
+  await page.evaluate(()=>__rpAntwort());
+  await page.click('#pok');
+
+  // Tab „Routen“: neueste zuerst, die aktuelle mit ▶
+  await page.click('nav button[data-v=routen]');
+  const li=page.locator('#rliste li');
+  await expect(li).toHaveCount(2);
+  await expect(li.first().locator('b')).toHaveText(/^▶ Trekking-Route/);
+  await expect(li.nth(1)).toContainText(/\d,\d km · ↑ 87 Hm · 🚲 Trekking · \d+\.\d+\.\d{4}/);
+  await li.nth(1).getByRole('button',{name:'📝 Name & Notiz'}).click();
+  await page.fill('#pdlgN','Bäckerrunde');
+  await page.fill('#pdlgK','Sonntags offen, Kuchen!');
+  await page.click('#pdlg button[value=ok]');
+  const bkr=li.filter({hasText:'Bäckerrunde'});
+  await expect(bkr).toContainText('💬 Sonntags offen, Kuchen!');
+  // Öffnen: wird zur Strecke, Notiz und Höhenprofil in der Zusammenfassung
+  await bkr.locator('.r-auf').click();
+  await expect(page.locator('#title')).toHaveText('Bäckerrunde');
+  await expect(page.locator('#sum')).toContainText('💬 Sonntags offen, Kuchen!');
+  await expect(page.locator('#hprof svg')).toBeVisible();
+  // Bearbeiten aus der Liste: eigener Name bleibt
+  await page.click('nav button[data-v=routen]');
+  await bkr.getByRole('button',{name:'✏️ Bearbeiten'}).click();
+  await expect(page.locator('#plan')).toBeVisible();
+  await expect(page.locator('.wp')).toHaveText(['S','1','Z']);
+  await neueRoute(page,4);
+  await page.evaluate(()=>__rpAntwort());
+  await page.click('#pok');
+  await expect(page.locator('#title')).toHaveText('Bäckerrunde');
+  r=await page.evaluate(()=>JSON.parse(localStorage.getItem('rp.routen')));
+  expect(r.map(x=>[x.name,x.k])).toEqual([['Bäckerrunde','Sonntags offen, Kuchen!'],[expect.stringMatching(/^Trekking-Route/),'']]);
+  // Löschen
+  await page.click('nav button[data-v=routen]');
+  await bkr.getByRole('button',{name:'Bäckerrunde löschen'}).click();
+  await expect(li).toHaveCount(1);
+  await page.click('nav button[data-v=list]');
+  await expect(page.locator('#title')).toHaveText('Bäckerrunde');
+  await expect(page.locator('#pbearb')).toHaveCount(0);
+  // Bei einer Strecke ohne Plan kein „Als Zwischenziel“
+  await page.locator('#pois li[data-i]').first().click();
+  await expect(page.locator('.leaflet-popup')).toBeVisible();
+  await expect(page.locator('.pzw')).toHaveCount(0);
+  expect(errs).toEqual([]);
+});
+
+test('Rundtour mit einem Tipp und Höhenprofil der geplanten Route',async({page})=>{
+  const errs=await start(page);
+  await page.click('#planen2');
+  await page.evaluate(()=>map.setView([49.5,10.95],13,{animate:false}));
+  await expect(page.locator('#prund')).toBeDisabled();
+  await tippen(page,49.5,10.92);
+  await tippen(page,49.5,10.98);
+  await neueRoute(page,1);
+  await expect(page.locator('#pprofil')).toBeHidden();
+  await page.evaluate(()=>__rpAntwort());
+  await expect(page.locator('#pprofil svg')).toBeVisible();
+  await expect(page.locator('#pprofil .hp-fuss')).toContainText('4,3 km');
+  // Antippen im Profil zeigt Kilometer, Höhe und die Stelle auf der Karte
+  const box=await page.locator('#pprofil .hp-fl').boundingBox();
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  await expect(page.locator('#pprofil .hp-tip')).toHaveText(/^km 2,[12] · 3\d\d m$/);
+  const q=await page.evaluate(()=>{const ll=hpPunkt.getLatLng();return [ll.lat,ll.lng]});
+  expect(q[0]).toBeCloseTo(49.5,4);expect(q[1]).toBeCloseTo(10.95,2);
+
+  // Rundtour: Ziel = Start, nur ein Marker dafür
+  await page.click('#prund');
+  let a=await neueRoute(page,2);
+  expect(a.punkte.length).toBe(3);
+  expect(a.punkte[2]).toEqual(a.punkte[0]);
+  await expect(page.locator('#prund')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.wp')).toHaveText(['S','1']);
+  await page.evaluate(()=>__rpAntwort());
+  // Tippen neben die Route: neuer Punkt vor dem Ziel – bleibt eine Rundtour
+  await tippen(page,49.51,10.95);
+  a=await neueRoute(page,3);
+  expect(a.punkte.length).toBe(4);
+  expect(a.punkte[3]).toEqual(a.punkte[0]);
+  expect(a.punkte[2][0]).toBeCloseTo(49.51,3);
+  await expect(page.locator('.wp')).toHaveText(['S','1','2']);
+  await page.evaluate(()=>__rpAntwort());
+  // Start verschieben nimmt das Ziel mit
+  const s=page.locator('.wp.s'),sb=await s.boundingBox();
+  await page.mouse.move(sb.x+sb.width/2,sb.y+sb.height/2);
+  await page.mouse.down();
+  await page.mouse.move(sb.x+sb.width/2,sb.y+sb.height/2-40,{steps:5});
+  await page.mouse.up();
+  a=await neueRoute(page,4);
+  expect(a.punkte[0][0]).toBeGreaterThan(49.501);
+  expect(a.punkte[3]).toEqual(a.punkte[0]);
+  await page.evaluate(()=>__rpAntwort());
+  // Nochmal ↻: keine Rundtour mehr
+  await page.click('#prund');
+  a=await neueRoute(page,5);
+  expect(a.punkte.length).toBe(3);
+  await expect(page.locator('#prund')).toHaveAttribute('aria-pressed','false');
+  await expect(page.locator('.wp')).toHaveText(['S','1','Z']);
+  // Abbrechen entfernt die Markierung des Profils
+  page.once('dialog',d=>d.accept());
+  await page.click('#pabbr');
+  expect(await page.evaluate(()=>hpPunkt)).toBeNull();
+  expect(errs).toEqual([]);
+});
+
+test('Eigene Profile: aus Schaltern speichern, umbenennen, löschen und BRouter-Profildatei laden',async({page})=>{
+  const errs=await start(page);
+  await page.click('#planen2');
+  await page.evaluate(()=>map.setView([49.5,10.95],13,{animate:false}));
+  await tippen(page,49.5,10.92);
+  await tippen(page,49.5,10.98);
+  await neueRoute(page,1);
+  await page.locator('.pprof button[data-p=rennrad]').click();
+  await neueRoute(page,2);
+  await page.locator('#popt summary').click();
+  await page.getByLabel('Wenig Verkehr').check();
+  await neueRoute(page,3);
+  // Als eigenes Profil speichern: übernimmt Grundlage und Schalter
+  await page.click('#pneu');
+  await expect(page.locator('#pdlgN')).toHaveValue('Rennrad (eigen)');
+  await expect(page.locator('#pdlgK')).toBeHidden();
+  await page.fill('#pdlgN','Feierabend');
+  await page.click('#pdlg button[value=ok]');
+  const an=page.locator('.pprof button[aria-pressed=true]');
+  await expect(an).toHaveText('⭐ Feierabend');
+  await page.getByLabel('Leise Strecke').check();
+  let a=await neueRoute(page,4);
+  expect(a.profil).toBe('fastbike');
+  expect(a.optionen).toEqual(expect.objectContaining({consider_traffic:1,consider_noise:1}));
+  // Rennrad selbst bleibt, wie es war
+  await page.locator('.pprof button[data-p=rennrad]').click();
+  a=await neueRoute(page,5);
+  expect(a.optionen).toEqual(expect.objectContaining({consider_traffic:1,consider_noise:0}));
+  await expect(page.locator('#pumben')).toBeHidden();
+  await page.locator('.pprof button',{hasText:'Feierabend'}).click();
+  await neueRoute(page,6);
+  await page.click('#pumben');
+  await page.fill('#pdlgN','Feierabendrunde');
+  await page.keyboard.press('Enter'); // Eingabetaste speichert
+  await expect(an).toHaveText('⭐ Feierabendrunde');
+  page.once('dialog',d=>{expect(d.message()).toBe('Profil „Feierabendrunde“ löschen?');d.accept()});
+  await page.click('#ploesch');
+  await expect(an).toHaveText('🚴 Rennrad');
+  await expect(page.locator('.pprof button')).toHaveCount(4);
+  await neueRoute(page,7);
+
+  // BRouter-Profildatei: Schalter aus den Kommentaren, Text geht als remoteProfile mit
+  const brf='---context:global\nassign consider_hills = false # %consider_hills% | Avoid hills | boolean\nassign   use_paths   true   # %use_paths% | Prefer paths | boolean\nassign downhillcost 60\n---context:way\nassign costfactor 1\n---context:node\nassign initialcost 0\n';
+  await page.setInputFiles('#pbrf',{name:'meinprofil.brf',mimeType:'text/plain',buffer:Buffer.from(brf)});
+  await expect(page.locator('#pdlgN')).toHaveValue('meinprofil');
+  await page.click('#pdlg button[value=ok]');
+  a=await neueRoute(page,8);
+  expect(a.profil).toBe('remote');
+  expect(a.profilText).toBe(brf);
+  expect(a.optionen).toEqual({consider_hills:0,use_paths:1});
+  await expect(an).toHaveText('📄 meinprofil');
+  await expect(page.getByLabel('Prefer paths')).toBeChecked();
+  await expect(page.locator('#pneu')).toBeHidden();
+  await page.evaluate(()=>__rpAntwort('syntax error in profile line 3'));
+  await expect(page.locator('#pinfo .fehler')).toContainText('Die Profildatei „meinprofil“ passt nicht zu BRouter');
+  // Keine Profildatei
+  page.once('dialog',d=>{expect(d.message()).toContain('keine BRouter-Profildatei');d.accept()});
+  await page.setInputFiles('#pbrf',{name:'x.brf',mimeType:'text/plain',buffer:Buffer.from('hallo')});
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('rp.routing')).eigene.map(x=>x.l))).toEqual(['meinprofil']);
+  // Nach dem Neuladen noch da
+  await page.reload();
+  await page.click('#planen2');
+  await expect(an).toHaveText('📄 meinprofil');
+  expect(errs).toEqual([]);
+});
+
+test('Frühere Ablage der Pläne wird zu Routen',async({page})=>{
+  await page.addInitScript(()=>{
+    if(localStorage.getItem('rp.tours'))return;
+    localStorage.setItem('rp.tours',JSON.stringify([{id:'talt',name:'Alte Runde',km:4.3,t:Date.UTC(2026,10,1),pts:[[4950000,1092000,300],[4950000,1095000,340],[4950000,1098000,310]]}]));
+    localStorage.setItem('rp.plaene',JSON.stringify({talt:{p:[[49.5,10.92],[49.5,10.98]],pr:'mtb',an:{steil:true}},weg:{p:[[1,1],[2,2]],pr:'mtb'}}));
+  });
+  const errs=await start(page);
+  expect(await page.evaluate(()=>localStorage.getItem('rp.plaene'))).toBeNull();
+  await page.click('nav button[data-v=routen]');
+  await expect(page.locator('#rliste li')).toHaveCount(1);
+  await expect(page.locator('#rliste li')).toContainText('Alte Runde');
+  await expect(page.locator('#rliste li')).toContainText('4,3 km · ↑ 40 Hm · 🚵 MTB · 1.11.2026');
+  await page.getByRole('button',{name:'✏️ Bearbeiten'}).click();
+  await expect(page.locator('.wp')).toHaveText(['S','Z']);
+  await expect(page.locator('.pprof button[aria-pressed=true]')).toHaveText('🚵 MTB');
+  const a=await neueRoute(page,1);
+  expect(a.optionen.hills).toBe(1);
+  expect(errs).toEqual([]);
 });

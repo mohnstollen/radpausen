@@ -7,6 +7,7 @@ package io.github.mohnstollen.radpausen.kern
  * @param profil   Profil von BRouter ohne .brf (trekking, fastbike, gravel, mtb …)
  * @param optionen Schalter des Profils, z. B. stick_to_cycleroutes=1. BRouter setzt sie als
  *                 Zahlen vor die erste `assign`-Zeile der Variable (true/false versteht es dort nicht).
+ * @param profilText eigene Profildatei (.brf) – geht als „remoteProfile“ an BRouter, statt [profil]
  */
 class Routenauftrag(
     val id: String,
@@ -14,25 +15,39 @@ class Routenauftrag(
     val lons: DoubleArray,
     val profil: String,
     val optionen: Map<String, Double>,
+    val profilText: String? = null,
 ) {
     /** Für den Parameter „extraParams“ von BRouter: name=wert&name=wert */
     fun extraParams(): String = optionen.entries.joinToString("&") { (k, v) -> "$k=${zahl(v)}" }
 
     companion object {
         const val MAX_PUNKTE = 50
+        const val MAX_PROFILTEXT = 200_000
         private val ID = Regex("[A-Za-z0-9_-]{1,40}")
         private val PROFIL = Regex("[a-z0-9][a-z0-9_-]{0,40}")
         private val VARIABLE = Regex("[A-Za-z_][A-Za-z0-9_]{0,40}")
 
         /** Prüft die Angaben; bei Unsinn IllegalArgumentException mit Text für die Oberfläche. */
-        fun pruefen(id: String, punkte: List<Pair<Double, Double>>, profil: String, optionen: Map<String, Double>): Routenauftrag {
+        fun pruefen(
+            id: String,
+            punkte: List<Pair<Double, Double>>,
+            profil: String,
+            optionen: Map<String, Double>,
+            profilText: String? = null,
+        ): Routenauftrag {
             require(ID.matches(id)) { "Ungültiger Auftrag" }
             require(punkte.size in 2..MAX_PUNKTE) { "Für eine Route braucht es 2 bis $MAX_PUNKTE Punkte" }
             require(punkte.all { (lat, lon) -> lat in -90.0..90.0 && lon in -180.0..180.0 }) { "Ungültige Koordinaten" }
             // Der Profilname wird bei BRouter zu einem Dateipfad – nur einfache Namen zulassen
             require(PROFIL.matches(profil)) { "Ungültiges Profil" }
             require(optionen.size <= 30 && optionen.all { (k, v) -> VARIABLE.matches(k) && v.isFinite() }) { "Ungültige Optionen" }
-            return Routenauftrag(id, punkte.map { it.first }.toDoubleArray(), punkte.map { it.second }.toDoubleArray(), profil, optionen)
+            // Eine BRouter-Profildatei beginnt mit dem Abschnitt „---context:global“
+            require(profilText == null || (profilText.length <= MAX_PROFILTEXT && profilText.contains("---context:global"))) {
+                "Ungültige Profildatei"
+            }
+            return Routenauftrag(
+                id, punkte.map { it.first }.toDoubleArray(), punkte.map { it.second }.toDoubleArray(), profil, optionen, profilText,
+            )
         }
 
         /** 1.0 → "1", 0.1 → "0.1" */

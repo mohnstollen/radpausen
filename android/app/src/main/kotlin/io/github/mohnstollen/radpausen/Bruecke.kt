@@ -57,7 +57,8 @@ class Bruecke(private val a: MainActivity, private val karten: Karten, private v
     fun routing(): String = JSONObject().put("installiert", routing.installiert()).toString()
 
     /**
-     * Route berechnen lassen: {"id","punkte":[[lat,lon],…],"profil":"trekking","optionen":{"name":zahl}}.
+     * Route berechnen lassen: {"id","punkte":[[lat,lon],…],"profil":"trekking","optionen":{"name":zahl}},
+     * mit eigener Profildatei zusätzlich "profilText" (dann ist "profil" egal, z. B. "remote").
      * Rückgabe sofort: Fehlermeldung oder "". Das Ergebnis meldet window.rpRouteFertig(id).
      */
     @JavascriptInterface
@@ -67,7 +68,8 @@ class Bruecke(private val a: MainActivity, private val karten: Karten, private v
         val punkte = List(p.length()) { i -> p.getJSONArray(i).let { it.getDouble(0) to it.getDouble(1) } }
         val o = j.optJSONObject("optionen")
         val optionen = o?.keys()?.asSequence()?.associateWith { o.getDouble(it) }.orEmpty()
-        routing.berechnen(Routenauftrag.pruefen(j.getString("id"), punkte, j.getString("profil"), optionen))
+        val text = if (j.has("profilText")) j.getString("profilText") else null
+        routing.berechnen(Routenauftrag.pruefen(j.getString("id"), punkte, j.getString("profil"), optionen, text))
         ""
     } catch (e: Exception) {
         e.message ?: "Ungültiger Auftrag"

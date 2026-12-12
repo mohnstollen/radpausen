@@ -21,6 +21,17 @@ class RoutenauftragTest {
     }
 
     @Test
+    fun `eigene Profildatei`() {
+        val brf = "---context:global\nassign downhillcost 60\n---context:way\nassign costfactor 1\n"
+        val a = Routenauftrag.pruefen("r3", zwei, "remote", mapOf("consider_traffic" to 1.0), brf)
+        assertEquals(brf, a.profilText)
+        assertEquals(null, Routenauftrag.pruefen("r4", zwei, "trekking", emptyMap()).profilText)
+        val fehler = { f: () -> Unit -> assertFailsWith<IllegalArgumentException> { f() }.message }
+        assertEquals("Ungültige Profildatei", fehler { Routenauftrag.pruefen("r", zwei, "remote", emptyMap(), "kein Profil") })
+        fehler { Routenauftrag.pruefen("r", zwei, "remote", emptyMap(), "---context:global\n" + "x".repeat(Routenauftrag.MAX_PROFILTEXT)) }
+    }
+
+    @Test
     fun `Zahlen fuer BRouter`() {
         assertEquals("1", Routenauftrag.zahl(1.0))
         assertEquals("-0.5", Routenauftrag.zahl(-0.5))

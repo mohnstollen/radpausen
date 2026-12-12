@@ -17,6 +17,9 @@ keine Abfragen an Overpass oder kostenpflichtige Dienste.
   auf der Karte, mit Link zur Navigation.
 - **Chips oben:** Kategorien ein-/ausblenden (Bänke sind anfangs aus – es gibt sehr viele).
 - **Warnungen:** lange Abschnitte ohne Essen oder ohne Wasser (Schwellen in den Einstellungen).
+- **Höhenprofil** unter der Zusammenfassung, wenn die Strecke Höhenangaben hat: Antippen oder
+  Darüberfahren zeigt Kilometer und Höhe und markiert die Stelle auf der Karte; unterwegs zeigt eine
+  blaue Linie die eigene Position.
 - **⚙️ Einstellungen:** Kategorien, Abstand zur Strecke (50–1000 m), Ø-Geschwindigkeit und Abfahrt
   (für die Ankunftszeiten), gespeicherte Touren, Export.
 - **📍 Unterwegs:** verfolgt den eigenen Standort auf der Strecke; Ankunftszeiten rechnen dann ab jetzt,
@@ -62,17 +65,32 @@ Routing-Engine und keine Routing-Daten mit.
    **Zwischenziele:** auf die blaue Route tippen – der Punkt kommt an dieser Stelle dazu, nicht ans
    Ende; Tippen neben die Route verlängert sie (neues Ziel). Punkte lassen sich verschieben und per
    Antippen entfernen, ↶ macht den letzten Schritt rückgängig, ⇅ kehrt die Richtung um;
-   „📍 Start hier“ setzt den Start auf den Standort.
+   „📍 Start hier“ setzt den Start auf den Standort. **↻ Rundtour** macht den Start zum Ziel (nochmal
+   antippen hebt es auf); weitere Punkte kommen dann vor das Ziel. Unter der Länge steht das
+   Höhenprofil der Route.
 3. **Profil:** Rennrad (`fastbike`), Trekking, Gravel, MTB – jeweils mit eigenen Schaltern unter
    *Optionen*, z. B. „Ausgeschilderten Radrouten folgen“, „Wenig Verkehr“, „Wenig Höhenmeter“,
    „Städte umfahren“, „Unbefestigte Wege bevorzugen“, „Keine Fähren“. Die Schalter setzen Variablen
    des BRouter-Profils (`extraParams`), Profil und Schalter merkt sich die App.
+   **Eigene Profile** (unter *Optionen*): „⭐ Als eigenes Profil speichern“ legt das aktuelle Profil
+   mit seinen Schaltern unter eigenem Namen ab (z. B. „Feierabend“ = Rennrad + wenig Verkehr).
+   „📄 Profildatei laden“ übernimmt eine BRouter-Profildatei (`.brf`), z. B. ein angepasstes Profil
+   aus brouter.de; sie geht bei jeder Berechnung als `remoteProfile` an BRouter. Schalter dafür liest
+   die App aus den kommentierten Variablen der Datei (`# %name% | Beschreibung | boolean`).
 4. **Übernehmen** macht die Route zur aktuellen Strecke mit Orten entlang der Route, Export als GPX
-   usw. wie bei einer geladenen Strecke. „✏️ Route bearbeiten“ öffnet sie wieder in der Planung.
+   usw. wie bei einer geladenen Strecke, und speichert sie im Tab **Routen**.
+5. **Ort als Zwischenziel:** Bei einer geplanten Route hat das Popup jedes Orts (Bäcker,
+   Wasserstelle …) „➕ Als Zwischenziel“ – die Planung öffnet sich mit dem Ort an der passenden
+   Stelle, BRouter führt die Route dort vorbei.
+6. **Tab „Routen“:** alle übernommenen Routen mit Länge, Höhenmetern, Profil und Datum. Antippen
+   öffnet eine Route als Strecke, „✏️ Bearbeiten“ in der Planung, „📝 Name & Notiz“ benennt sie und
+   speichert einen eigenen Kommentar (steht auch in der Zusammenfassung), 🗑 löscht sie. Die Routen
+   liegen im Speicher der App (nicht in der Liste der zuletzt geöffneten Touren, die nur zwölf hält).
 
 Grenzen: Gibt es eine Routing-Kachel nicht, meldet die App, welche in BRouter fehlt. Ältere
 BRouter-Versionen kennen manche Schalter oder das Gravel-Profil nicht (dann wirken die Schalter
-nicht bzw. die App meldet das fehlende Profil). Im Browser gibt es die Planung nicht.
+nicht bzw. die App meldet das fehlende Profil). „Ort als Zwischenziel“ gibt es nur für in der App
+geplante Routen, nicht für geladene GPX-Dateien. Im Browser gibt es die Planung nicht.
 
 ### Offline-Karten bauen
 

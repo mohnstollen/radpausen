@@ -32,10 +32,13 @@ Oberfläche und Kommentare.
 - `karten.js` – nur in der App: Download-Dialog, Vorschlag beim ersten Start, Hinweis an der
   Strecke, MapLibre-Stil (OpenMapTiles-Schema).
 - `routing.js` – nur in der App: Routenplanung (Panel `#plan`, Profile `PROFILE` mit Schaltern =
-  BRouter-Variablen, Pläne in `rp.plaene`). `Routing.kt` bindet den BRouter-Dienst
-  (`btools.routingapp`, AIDL in `app/src/main/aidl/`), rechnet im Hintergrund, meldet per
-  `rpRouteFertig(id)`; Prüfung der Aufträge in `kern/Routenauftrag.kt`. Tests mit nachgebildetem
-  Dienst in `tests/routing.spec.js`.
+  BRouter-Variablen, eigene Profile in `rp.routing.eigene`: Basis + Schalter oder `.brf`-Text →
+  `remoteProfile`), Tab „Routen“ (`#routen`, Ablage `rp.routen`: Punkte, Profil, Notiz, Strecke),
+  Rundtour, „Als Zwischenziel“ im Orts-Popup (Haken `rpPopupAktion` in index.html). `Routing.kt`
+  bindet den BRouter-Dienst (`btools.routingapp`, AIDL in `app/src/main/aidl/`), rechnet im
+  Hintergrund, meldet per `rpRouteFertig(id)`; Prüfung der Aufträge in `kern/Routenauftrag.kt`.
+  Tests mit nachgebildetem Dienst in `tests/routing.spec.js`.
+- Höhenprofil: `hoehenprofil()` in index.html (Strecke in `#sum`, Planung in `#pprofil`).
 - `scripts/build_karten.py` – Regionen = Blätter im Geofabrik-Verzeichnis, `pmtiles extract` je
   Region, schreibt `karten.json`. Workflow `.github/workflows/karten.yml` (Planetiler, Release
   `karten-<Datum>`); `pages.yml` übernimmt `karten.json` auf die Seite und baut die APK.

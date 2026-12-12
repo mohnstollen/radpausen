@@ -123,3 +123,26 @@ test('Ungültige Datei: verständliche Meldung',async({page})=>{
   await page.setInputFiles('#file',{name:'kaputt.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from('<gpx><trk></trk></gpx>')});
   expect(await msg).toContain('keine Strecke');
 });
+
+test('Höhenprofil der Strecke: Antippen zeigt Kilometer, Höhe und die Stelle auf der Karte',async({page})=>{
+  const errs=await start(page);
+  await open(page);
+  const hp=page.locator('#hprof');
+  await expect(hp.locator('svg')).toBeVisible();
+  await expect(hp.locator('.hp-fuss')).toHaveText('07,2 km');
+  const y=await hp.locator('.hp-y').allTextContents();
+  expect(y.length).toBe(2);
+  const box=await hp.locator('.hp-fl').boundingBox();
+  await page.mouse.move(box.x+box.width*0.25,box.y+box.height/2);
+  await expect(hp.locator('.hp-tip')).toHaveText(/^km 1,8 · \d{3} m$/);
+  expect(await page.evaluate(()=>!!hpPunkt&&map.hasLayer(hpPunkt))).toBe(true);
+  await page.mouse.move(box.x+box.width*0.25,box.y-60);
+  await expect(hp.locator('.hp-tip')).toBeHidden();
+  expect(await page.evaluate(()=>hpPunkt)).toBeNull();
+  // Ohne Höhenangaben kein Profil
+  const gpx=fs.readFileSync(FX('kurz.gpx'),'utf8').replace(/<ele>[^<]*<\/ele>/g,'').replace('Testrunde','Flach');
+  await page.setInputFiles('#file',{name:'flach.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(gpx)});
+  await expect(page.locator('#title')).toHaveText('Flach');
+  await expect(hp).toBeHidden();
+  expect(errs).toEqual([]);
+});
