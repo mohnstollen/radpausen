@@ -73,7 +73,8 @@ test('Route planen: Profil und Schalter, Punkte setzen, übernehmen und wieder b
   await page.evaluate(()=>__rpAntwort());
   await expect(page.locator('#pinfo')).toContainText(/4,3 km · ↑ 87 Hm · Trekking/);
   await expect(page.locator('#pok')).toBeEnabled();
-  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(1);
+  await expect(page.locator('.leaflet-overlay-pane path:not(.ptreffer)')).toHaveCount(1);
+  await expect(page.locator('.leaflet-overlay-pane path.ptreffer')).toHaveCount(1);
 
   // Rennrad mit wenig Verkehr
   await plan.getByRole('button',{name:'Rennrad'}).click();
@@ -181,12 +182,18 @@ test('Fehler von BRouter verständlich, Rückgängig, Umkehren, Doppeltipp und Z
   await neueRoute(page,4);
   await page.evaluate(()=>__rpAntwort('to-position not mapped in existing datafile'));
   await expect(page.locator('#pinfo .fehler')).toContainText('Keine Route gefunden');
-  // Rückgängig: nur noch der Start
+  // Rückgängig nimmt zuerst das letzte Umkehren zurück …
   await page.click('#pzurueck');
+  a=await neueRoute(page,5);
+  expect(a.punkte[0][1]).toBeCloseTo(10.92,3);
+  await page.evaluate(()=>__rpAntwort());
+  // … und Schritt für Schritt alles bis auf den Start
+  for(let i=0;i<3;i++)await page.click('#pzurueck');
   await expect(page.locator('.wp')).toHaveText(['S']);
   await expect(page.locator('#pinfo')).toContainText('Ziel');
+  const vorher=(await routen(page)).length;
   await tippen(page,49.49,10.97);
-  await neueRoute(page,5);
+  await neueRoute(page,vorher+1);
   await page.evaluate(()=>__rpAntwort());
   // Punkt antippen → Popup; Zurück schließt erst das Popup, dann (mit Rückfrage) die Planung
   await page.locator('.wp').first().click();
@@ -197,6 +204,58 @@ test('Fehler von BRouter verständlich, Rückgängig, Umkehren, Doppeltipp und Z
   expect(await page.evaluate(()=>rpZurueck())).toBe(true);
   await expect(page.locator('#plan')).toBeHidden();
   expect(await page.evaluate(()=>rpZurueck())).toBe(false);
+  expect(errs).toEqual([]);
+});
+
+test('Zwischenziele: Antippen der Route fügt an der passenden Stelle ein, daneben wird verlängert',async({page})=>{
+  const errs=await start(page);
+  await page.click('#planen');
+  await page.evaluate(()=>map.setView([49.5,10.95],13,{animate:false}));
+  await tippen(page,49.5,10.92);
+  await tippen(page,49.5,10.98);
+  await neueRoute(page,1);
+  await page.evaluate(()=>__rpAntwort());
+  await expect(page.locator('#pinfo')).toContainText('Zwischenziel einfügen');
+  const laengen=a=>a.punkte.map(p=>+p[1].toFixed(2));
+  // Zwischen S und Z (knapp neben der Linie zählt auch)
+  await tippen(page,49.5003,10.95);
+  let a=await neueRoute(page,2);
+  expect(laengen(a)).toEqual([10.92,10.95,10.98]);
+  await expect(page.locator('.wp')).toHaveText(['S','1','Z']);
+  await page.evaluate(()=>__rpAntwort());
+  // Zwischen 1 und Z
+  await tippen(page,49.5,10.97);
+  a=await neueRoute(page,3);
+  expect(laengen(a)).toEqual([10.92,10.95,10.97,10.98]);
+  await page.evaluate(()=>__rpAntwort());
+  // Zwischen S und 1
+  await tippen(page,49.5,10.93);
+  a=await neueRoute(page,4);
+  expect(laengen(a)).toEqual([10.92,10.93,10.95,10.97,10.98]);
+  await expect(page.locator('.wp')).toHaveText(['S','1','2','3','Z']);
+  await page.evaluate(()=>__rpAntwort());
+  // Neben der Route: neues Ziel am Ende
+  await tippen(page,49.52,10.96);
+  a=await neueRoute(page,5);
+  expect(a.punkte.length).toBe(6);
+  expect(a.punkte[5][0]).toBeCloseTo(49.52,3);
+  await page.evaluate(()=>__rpAntwort());
+  // Doppeltipp auf die Route zoomt nur
+  const z=await page.evaluate(()=>map.getZoom());
+  const box=await page.locator('#map').boundingBox();
+  const pt=await page.evaluate(()=>{const p=map.latLngToContainerPoint([49.5,10.96]);return [p.x,p.y]});
+  await page.mouse.dblclick(box.x+pt[0],box.y+pt[1]);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(()=>map.getZoom())).toBe(z+1);
+  expect((await routen(page)).length).toBe(5);
+  // Rückgängig: erst das neue Ziel, dann das zuletzt eingefügte Zwischenziel
+  await page.click('#pzurueck');
+  a=await neueRoute(page,6);
+  expect(laengen(a)).toEqual([10.92,10.93,10.95,10.97,10.98]);
+  await page.evaluate(()=>__rpAntwort());
+  await page.click('#pzurueck');
+  a=await neueRoute(page,7);
+  expect(laengen(a)).toEqual([10.92,10.95,10.97,10.98]);
   expect(errs).toEqual([]);
 });
 

@@ -58,9 +58,11 @@ Routing-Engine und keine Routing-Daten mit.
 
 1. **BRouter installieren** und einmal öffnen: Speicherort wählen, dann im *Download Manager* die
    Routing-Kacheln laden (5°×5°, für Mittelfranken `E10_N45`, ca. 200 MB).
-2. In Radpausen **🧭** (oben) oder „Route planen“ antippen, auf der Karte Start, Zwischenziele und
-   Ziel setzen. Punkte lassen sich verschieben, per Antippen entfernen, mit ↶ zurücknehmen, mit ⇅
-   umkehren; „📍 Start hier“ setzt den Start auf den Standort.
+2. In Radpausen **🧭** (oben) oder „Route planen“ antippen, auf der Karte Start und Ziel setzen.
+   **Zwischenziele:** auf die blaue Route tippen – der Punkt kommt an dieser Stelle dazu, nicht ans
+   Ende; Tippen neben die Route verlängert sie (neues Ziel). Punkte lassen sich verschieben und per
+   Antippen entfernen, ↶ macht den letzten Schritt rückgängig, ⇅ kehrt die Richtung um;
+   „📍 Start hier“ setzt den Start auf den Standort.
 3. **Profil:** Rennrad (`fastbike`), Trekking, Gravel, MTB – jeweils mit eigenen Schaltern unter
    *Optionen*, z. B. „Ausgeschilderten Radrouten folgen“, „Wenig Verkehr“, „Wenig Höhenmeter“,
    „Städte umfahren“, „Unbefestigte Wege bevorzugen“, „Keine Fähren“. Die Schalter setzen Variablen
