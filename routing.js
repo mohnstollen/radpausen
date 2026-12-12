@@ -395,6 +395,8 @@ function uebernehmen(){
   const alt=routeVon(t.id),jetzt=Date.now(),rd=v=>Math.round(v*1e5)/1e5;
   const neu={id:t.id,name:t.name,km:Math.round(r.km*10)/10,up:r.up||t.up||0,pr:E.profil,prl:pr.l,an:stand(E.profil),
     p:P.punkte.map(q=>q[2]?[rd(q[0]),rd(q[1]),q[2]]:[rd(q[0]),rd(q[1])]),pts:packPts(thin(t.pts,0.02)),t:alt?.t||jetzt,g:jetzt,k:alt?.k||''};
+  // Abbiegehinweise von BRouter fürs Cockpit (cockpit.js)
+  const h=window.rpHinweiseAusGpx?.(r.gpx);if(h?.length)neu.h=h;
   if(!routenSchreiben([neu,...routenListe().filter(x=>x.id!==t.id)]))return;
   beenden();
   useTrack(t,true);

@@ -317,6 +317,9 @@ function karteAnzeigen(){
   return anzeige;
 }
 window.rpKarte=()=>gl&&gl.getMaplibreMap();
+// Fürs Cockpit (cockpit.js): MapLibre laden und Stil der installierten Offline-Karten (null ohne Karte)
+window.rpMapLibre=skripteLaden;
+window.rpKartenStil=()=>Z.installiert.length?stil(Z.installiert):null;
 
 // Kartenstil für Radfahrer (OpenMapTiles-Schema, siehe tests/fixtures/make_karte.py).
 // Zoomstufen sind die von MapLibre: eine weniger als in Leaflet.
