@@ -61,8 +61,18 @@ test('Echte Offline-Karte: Stil ohne Fehler, Straßen, Wasser und Orte gezeichne
     for(const id of await page.evaluate(()=>rpKarte().queryRenderedFeatures().map(f=>f.layer.id)))gefunden.add(id);
     await page.screenshot({path:test.info().outputPath(`karte-z${z}.png`)});
   }
+  // Zu Fuß: Wanderwege mit Wegzeichen (scripts/Routen.java) statt Radrouten
+  await page.evaluate(()=>{modusSetzen('wandern');setView('map')}); // ohne Strecke schaltet render() sonst auf die Liste
+  for(const z of [12,15]){
+    await page.evaluate(([c,z])=>map.setView(c,z,{animate:false}),[mitte,z]);
+    await page.waitForTimeout(500);
+    await expect.poll(()=>page.evaluate(()=>rpKarte().loaded()&&rpKarte().areTilesLoaded()&&!rpKarte().isMoving()),{timeout:30000}).toBe(true);
+    await page.waitForTimeout(1500);
+    for(const id of await page.evaluate(()=>rpKarte().queryRenderedFeatures().map(f=>f.layer.id)))gefunden.add('zu Fuß: '+id);
+    await page.screenshot({path:test.info().outputPath(`wandern-z${z}.png`)});
+  }
   console.log('Mitte:',mitte.join(', '),'– gezeichnete Ebenen:',[...gefunden].sort().join(', '));
   if(warn.length)console.log('Warnungen:\n'+[...new Set(warn)].join('\n'));
-  expect([...gefunden]).toEqual(expect.arrayContaining(['land','wasser','strasse','strasse-rand','gebaeude','strassen-name']));
+  expect([...gefunden]).toEqual(expect.arrayContaining(['land','wasser','strasse','strasse-rand','gebaeude','strassen-name','radroute']));
   expect(warn).toEqual([]);
 });

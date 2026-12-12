@@ -75,6 +75,13 @@ FEATURES = [
     ('place', Point(10.98, 49.5025), {'class': 'hamlet', 'name': 'Kleinberg', 'name_de': 'Kleinberg', 'rank': 12}, 12),
     ('place', Point(10.95, 49.512), {'class': 'town', 'name': 'Teststadt', 'name_de': 'Teststadt', 'rank': 8}, 10),
     ('mountain_peak', Point(10.93, 49.513), {'class': 'peak', 'name': 'Testberg', 'ele': 350}, 12),
+    # Markierte Routen wie von scripts/Routen.java (nicht OpenMapTiles, in die Kacheln eingefügt)
+    ('wanderroute', line((10.9, 49.5), (10.95, 49.5)),
+     {'rang': 1, 'ref': 'E8', 'name': 'E8', 'osmc': 'blue:white:blue_bar:E8:black'}, 10),
+    ('wanderroute', line((10.9, 49.5), (10.95, 49.5), (10.99, 49.505)),
+     {'rang': 4, 'ref': 'T1', 'name': 'Rundweg Testdorf', 'osmc': 'red:white:red_bar', 'farbe': 'red'}, 10),
+    ('radroute', line((10.88, 49.497), (11.02, 49.497)), {'rang': 2, 'ref': 'D5', 'name': 'D-Route 5'}, 10),
+    ('radroute', line((10.94, 49.505), (10.99, 49.505)), {'rang': 4, 'mtb': 1, 'name': 'Trail'}, 10),
 ]
 
 

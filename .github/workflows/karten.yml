@@ -1,7 +1,8 @@
 name: Offline-Karten
 
 # Vektorkarten für die Android-App (android/): Planetiler baut aus dem OSM-Auszug eine Karte im
-# OpenMapTiles-Schema (Zoom 0–14), scripts/build_karten.py schneidet daraus je Region (Bundesland,
+# OpenMapTiles-Schema (Zoom 0–14) und mit dem Profil scripts/Routen.java die markierten Wander- und
+# Radrouten; scripts/build_karten.py fügt die Routen in die Kacheln ein, schneidet daraus je Region (Bundesland,
 # in Bayern, Baden-Württemberg und NRW Regierungsbezirk) eine PMTiles-Datei und schreibt das
 # Verzeichnis karten.json. Dateien und Verzeichnis kommen in ein Release „karten-<Datum>“; danach
 # wird die Seite neu gebaut, die karten.json von dort übernimmt (pages.yml).
@@ -25,6 +26,7 @@ on:
   push:
     paths:
       - scripts/build_karten.py
+      - scripts/Routen.java
       - karten.js
       - tests/karte-echt.spec.js
       - .github/workflows/karten.yml
@@ -131,8 +133,19 @@ jobs:
           heap=$(( $(free -g | awk '/^Mem:/{print $2}') / 2 ))
           java -Xmx${heap}g -jar planetiler.jar --osm-path=osm.pbf --output=karte.pmtiles --force --download \
             --exclude-layers=housenumber,poi,aerodrome_label --languages=de,en --storage=mmap
-          rm -rf osm.pbf data/tmp
+          rm -rf data/tmp
           ls -lh karte.pmtiles
+          df -h .
+
+      - name: Wander- und Radrouten (Planetiler, scripts/Routen.java)
+        if: steps.modus.outputs.modus != 'nichts'
+        working-directory: ${{ env.W }}
+        run: |
+          heap=$(( $(free -g | awk '/^Mem:/{print $2}') / 2 ))
+          java -Xmx${heap}g -cp planetiler.jar "$GITHUB_WORKSPACE/scripts/Routen.java" --osm-path=osm.pbf \
+            --output=routen.pmtiles --force --storage=mmap
+          rm -rf osm.pbf data/tmp
+          ls -lh routen.pmtiles
           df -h .
 
       - name: Regionen ausschneiden, Verzeichnis schreiben
@@ -144,9 +157,9 @@ jobs:
           args=()
           for x in $AUSZUEGE; do args+=(--auszug "$x"); done
           .venv/bin/python scripts/build_karten.py --index "$W/index-v1.json" "${args[@]}" \
-            --karte "$W/karte.pmtiles" --pmtiles "$W/pmtiles" --aus "$W/aus" --version "$V" \
+            --karte "$W/karte.pmtiles" --routen "$W/routen.pmtiles" --pmtiles "$W/pmtiles" --aus "$W/aus" --version "$V" \
             --url "https://github.com/$GITHUB_REPOSITORY/releases/download/karten-$V/"
-          rm "$W/karte.pmtiles"
+          rm "$W/karte.pmtiles" "$W/routen.pmtiles"
           ls -lh "$W/aus"
           du -sh "$W/aus"
 
@@ -188,7 +201,7 @@ jobs:
           gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y 2>/dev/null || true
           gh release create "$tag" "$W"/aus/*.pmtiles "$W/aus/karten.json" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --latest=false --title "Offline-Karten $V" \
-            --notes "Vektorkarten für die Radpausen-App, je Region eine PMTiles-Datei (OpenMapTiles-Schema, Zoom 0–14). Die App lädt sie über ⚙️ Einstellungen → Offline-Karten. Daten © OpenStreetMap-Mitwirkende (ODbL), Schema © OpenMapTiles."
+            --notes "Vektorkarten für die Radpausen-App, je Region eine PMTiles-Datei (OpenMapTiles-Schema, Zoom 0–14, dazu die Ebenen wanderroute und radroute). Die App lädt sie über ⚙️ Einstellungen → Offline-Karten. Daten © OpenStreetMap-Mitwirkende (ODbL), Schema © OpenMapTiles."
           # Die zwei neuesten Kartenstände bleiben, ältere werden gelöscht
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | grep '^karten-' | sort -r | tail -n +3 |
             while read -r t; do gh release delete "$t" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y; done
