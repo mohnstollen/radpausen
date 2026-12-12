@@ -52,6 +52,8 @@ Vektorkarten zum Herunterladen – ähnlich wie bei OsmAnd:
   gestrichelt, Feldwege braun, Pfade rot gepunktet); außerhalb bleibt die OSM-Karte aus dem Netz.
 - GPX aus anderen Apps öffnen (*Teilen → Radpausen* oder *Öffnen mit*), Export als Datei,
   Bildschirm bleibt bei 📍 Unterwegs an.
+- **🚴 Cockpit (Fahrradcomputer):** *Losfahren* unter der Strecke öffnet eine Vollbildansicht zum
+  Abfahren der Route (siehe unten).
 - **An den BSC300 senden:** Knopf *🚲 An BSC300 senden* unter der Strecke – die App spricht selbst
   per Bluetooth mit dem Radcomputer (siehe unten).
 
@@ -105,6 +107,31 @@ Grenzen: Gibt es eine Routing-Kachel nicht, meldet die App, welche in BRouter fe
 BRouter-Versionen kennen manche Schalter oder das Gravel- bzw. Wanderprofil nicht (dann wirken die Schalter
 nicht bzw. die App meldet das fehlende Profil). „Ort als Zwischenziel“ gibt es nur für in der App
 geplante Routen, nicht für geladene GPX-Dateien. Im Browser gibt es die Planung nicht.
+
+### Cockpit: Strecke abfahren
+
+*🚴 Losfahren (Cockpit)* unter der geöffneten oder geplanten Strecke – ein Fahrradcomputer, falls der
+eigene leer ist. Der Bildschirm bleibt an.
+
+- **Nächster Abzweig** mit Pfeil und Entfernung (danach folgende, wenn sie dicht dahinter liegen).
+  Routen aus der Planung bringen die Abbiegehinweise von BRouter mit (auch Kreisverkehr mit Ausfahrt);
+  bei anderen GPX-Dateien werden Abzweige aus dem Verlauf geschätzt (Richtungswechsel ab 35°) – dann
+  steht das unten auf der Karte. Routen, die vor dieser Version geplant wurden, einmal neu übernehmen.
+- **Karte** nah (Zoom 16, mit +/− änderbar), in Fahrtrichtung gedreht, eigene Position im unteren
+  Drittel; 🧭 schaltet auf Norden oben. Offline-Karte, wo eine geladen ist, sonst OSM.
+- **Von der Strecke abgekommen** (ab etwa 50 m): rote Leiste mit Pfeil und Entfernung zurück, kurzes
+  Vibrieren.
+- **Werte:** Tempo und Ø ohne Pausen, Restweg und gefahrene km, Ankunft und Restzeit, noch zu fahrende
+  Höhenmeter und aktuelle Steigung, Fahr- und Pausenzeit, Uhrzeit und Akku.
+- **Ankunft** nach Streckenprofil: Strecke ÷ Ø-Geschwindigkeit (Einstellungen) plus 10 min je 100 Hm
+  bergauf; nach den ersten Kilometern passt sich die Schätzung an das eigene Tempo an (ohne Pausen).
+- **Höhenvorschau** der nächsten 5 km, **nächste Pausenorte** je Art mit „offen“/„zu“ bei Ankunft,
+  **Sonnenuntergang** mit Warnung, wenn die Ankunft danach liegt.
+- **Probefahrt:** spielt die Strecke im Zeitraffer ab (×10, Tippen auf das Schild: ×30, ×1) – zum
+  Ausprobieren zu Hause. Zählt nicht zur Fahrt.
+- Die Fahrt (Zeit, km, Pausen) bleibt beim Schließen erhalten; *Fahrt neu* setzt sie zurück. Beendet
+  Android die App im Hintergrund, öffnet sich das Cockpit beim nächsten Start wieder. Bei
+  ausgeschaltetem Bildschirm gibt es keine Positionen (das kommt mit den Ansagen).
 
 ### Offline-Karten bauen
 

@@ -1,5 +1,11 @@
 package io.github.mohnstollen.radpausen
 
+import android.content.Context
+import android.os.BatteryManager
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import io.github.mohnstollen.radpausen.kern.Bsc300
@@ -52,6 +58,27 @@ class Bruecke(
     fun wachHalten(an: Boolean) = a.runOnUiThread {
         if (an) a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** Akkustand des Handys in Prozent (Cockpit), -1 wenn unbekannt */
+    @JavascriptInterface
+    fun akku(): Int = runCatching {
+        (a.getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+    }.getOrDefault(-1).takeIf { it in 0..100 } ?: -1
+
+    /** Vibrieren nach Muster „an,aus,an,…“ in ms (Cockpit: von der Strecke abgekommen) */
+    @JavascriptInterface
+    fun vibrieren(muster: String) {
+        val ms = muster.split(',').mapNotNull { it.trim().toLongOrNull()?.coerceIn(0, 2000) }.take(10)
+        if (ms.isEmpty()) return
+        val v = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (a.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            a.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        }
+        if (!v.hasVibrator()) return
+        runCatching { v.vibrate(VibrationEffect.createWaveform(longArrayOf(0L) + ms.toLongArray(), -1)) }
     }
 
     /** Adresse im Browser bzw. in der passenden App öffnen (Navigation, OSM, BSC300-Seite) */

@@ -99,6 +99,8 @@ class Routing(context: Context) {
             // Eigene Profildatei: BRouter schreibt sie als remote.brf in seinen Profilordner und rechnet damit
             if (a.profilText != null) putString("remoteProfile", a.profilText) else putString("profile", a.profil)
             putString("trackFormat", "gpx")
+            // Abbiegehinweise im Stil von OsmAnd (<rte><rtept> mit <turn>, <turn-angle>, <offset>) für das Cockpit
+            putString("turnInstructionFormat", "osmand")
             putString("maxRunningTime", MAX_SEKUNDEN.toString())
             if (a.optionen.isNotEmpty()) putString("extraParams", a.extraParams())
         }

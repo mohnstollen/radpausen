@@ -713,7 +713,7 @@ window.rpZurueck=()=>{
   if(APP){
     $('#tipp').hidden=true;
     window.rpGpxDa=takeApp;
-    for(const src of ['karten.js','routing.js','geraet.js'])document.head.append(Object.assign(document.createElement('script'),{src,async:false}));
+    for(const src of ['karten.js','routing.js','geraet.js','cockpit.js'])document.head.append(Object.assign(document.createElement('script'),{src,async:false}));
   }else if('serviceWorker' in navigator&&!window.RP_NO_SW)navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(APP?await takeApp():await takeShared())return;
   const cur=LS.get('cur',null),x=LS.get('tours',[]).find(x=>x.id===cur);
