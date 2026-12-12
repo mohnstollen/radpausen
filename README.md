@@ -45,8 +45,9 @@ Vektorkarten zum Herunterladen – ähnlich wie bei OsmAnd:
 - **Karte:** Wo eine Offline-Karte liegt, zeichnet die App sie selbst (MapLibre GL, Radwege blau
   gestrichelt, Feldwege braun, Pfade rot gepunktet); außerhalb bleibt die OSM-Karte aus dem Netz.
 - GPX aus anderen Apps öffnen (*Teilen → Radpausen* oder *Öffnen mit*), Export als Datei,
-  Bildschirm bleibt bei 📍 Unterwegs an. Der BSC300-Versand öffnet sich im Browser (Web Bluetooth
-  gibt es in der WebView nicht).
+  Bildschirm bleibt bei 📍 Unterwegs an.
+- **An den BSC300 senden:** Knopf *🚲 An BSC300 senden* unter der Strecke – die App spricht selbst
+  per Bluetooth mit dem Radcomputer (siehe unten).
 
 **Installieren:** unter *Releases* die neueste `radpausen.apk` (Release „Radpausen 1.<Nr>“) laden und
 öffnen. Ohne Signaturschlüssel (siehe unten) gibt es die APK nur als Artefakt `radpausen-apk` der
@@ -147,6 +148,14 @@ unter `…/bsc300.html`. Braucht Chrome (Android oder Desktop); in Brave vorher
 mit dem Gerät verbunden sein. Das Protokoll steht in [docs/bsc300-protokoll.md](docs/bsc300-protokoll.md).
 
 Wegpunkte aus der GPX-Datei lassen sich versuchsweise mitsenden; ob der BSC300 sie anzeigt, ist offen.
+
+**In der Android-App** geht es ohne Browser: *🚲 An BSC300 senden* unter der geöffneten oder
+geplanten Strecke (oder *⚙️ Einstellungen → Export*). Die WebView kann kein Web Bluetooth, deshalb
+sendet die App selbst (`Bsc300Sender.kt`, Bytes aus `kern/Bsc300.kt`, dieselben wie `bsc300.html`).
+Beim ersten Mal fragt Android nach „Geräte in der Nähe“ (bis Android 11: Standort). Die App sucht
+nach Geräten, deren Name mit „BSC“ oder „iGS“ beginnt, und merkt sich das Gerät nach dem ersten
+erfolgreichen Senden. Optional gehen die angezeigten Orte als Wegpunkte mit (Versuch). Den Dialog
+kann man während der Übertragung schließen; das Ergebnis erscheint trotzdem.
 
 ## Offline
 
