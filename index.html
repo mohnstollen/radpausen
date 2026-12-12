@@ -80,6 +80,10 @@ dialog h2{margin:0 0 8px;font-size:18px}
 dialog h3{margin:16px 0 6px;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
 .cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .cats label{display:flex;gap:7px;align-items:center;background:var(--chip);border-radius:8px;padding:7px 8px;font-size:14px;min-width:0;overflow-wrap:break-word;hyphens:manual}
+.modus{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.modus label{display:flex;gap:7px;align-items:center;justify-content:center;background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:15px}
+.modus label:has(input:checked){background:var(--acc);color:var(--acc-fg);border-color:var(--acc);font-weight:600}
+.modus input{position:absolute;opacity:0;pointer-events:none}
 .field{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}
 .field input[type=number],.field input[type=datetime-local],.field select{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:60%}
 .field input[type=range]{flex:1;accent-color:var(--acc)}
@@ -115,7 +119,7 @@ body.dragging #drop{display:grid}
   <div id="map" role="region" aria-label="Karte"></div>
   <section id="side" aria-label="Orte entlang der Strecke">
     <div id="empty">
-      <h2>Pausen entlang deiner Radroute</h2>
+      <h2 id="emptyh">Pausen entlang deiner Radroute</h2>
       <p>Öffne eine GPX-Datei (aus Komoot, bikerouter, Strava …). Radpausen zeigt dir, was am Weg liegt:</p>
       <ul id="emptycats"></ul>
       <p>Mit Kilometer, Abstand zur Strecke und ob bei deiner Ankunft geöffnet ist. Die Ortsdaten werden für die Strecke einmal geladen und funktionieren danach ohne Netz.</p>
@@ -137,15 +141,18 @@ body.dragging #drop{display:grid}
 <dialog id="dlg">
   <form method="dialog">
     <h2>Einstellungen</h2>
+    <h3>Unterwegs</h3>
+    <div class="modus" role="radiogroup" aria-label="Unterwegs"><label><input type="radio" name="modus" value="rad"> <span aria-hidden="true">🚲</span> mit dem Rad</label><label><input type="radio" name="modus" value="wandern"> <span aria-hidden="true">🥾</span> zu Fuß</label></div>
     <h3>Was soll angezeigt werden?</h3>
     <div class="cats" id="catbox"></div>
     <h3>Strecke</h3>
     <div class="field"><label for="corr">Abstand zur Strecke</label><output id="corrv"></output></div>
     <input id="corr" type="range" min="50" max="1000" step="50" style="width:100%;accent-color:var(--acc)">
-    <div class="field"><label for="speed">Ø Geschwindigkeit (km/h)</label><input id="speed" type="number" min="5" max="45" step="1" inputmode="numeric"></div>
-    <div class="field"><label for="start">Abfahrt</label><input id="start" type="datetime-local"></div>
-    <div class="field"><label for="gapf">Warnen bei Lücke ohne Essen ab</label><select id="gapf"><option value="0">aus</option><option>15</option><option>20</option><option>25</option><option>30</option><option>40</option><option>50</option></select></div>
-    <div class="field"><label for="gapw">… ohne Wasser ab (km)</label><select id="gapw"><option value="0">aus</option><option>10</option><option>15</option><option>20</option><option>25</option><option>30</option><option>40</option></select></div>
+    <div class="field"><label for="speed" id="speedl">Ø Geschwindigkeit (km/h)</label><input id="speed" type="number" min="5" max="45" step="1" inputmode="decimal"></div>
+    <p class="small mut" id="dinhinweis" style="margin:-4px 0 6px" hidden>Gehzeit nach DIN 33466: dazu 300 Hm je Stunde bergauf und 500 Hm bergab.</p>
+    <div class="field"><label for="start" id="startl">Abfahrt</label><input id="start" type="datetime-local"></div>
+    <div class="field"><label for="gapf">Warnen bei Lücke ohne Essen ab</label><select id="gapf"><option value="0">aus</option><option>5</option><option>10</option><option>15</option><option>20</option><option>25</option><option>30</option><option>40</option><option>50</option></select></div>
+    <div class="field"><label for="gapw">… ohne Wasser ab (km)</label><select id="gapw"><option value="0">aus</option><option>5</option><option>10</option><option>15</option><option>20</option><option>25</option><option>30</option><option>40</option></select></div>
     <h3>Gespeicherte Touren</h3>
     <ul id="tours"></ul>
     <p class="mut small" id="notours">Noch keine Touren.</p>
@@ -188,8 +195,8 @@ const CAT={
   sh:{e:'🛖',l:'Schutzhütte',c:'#d9bf94'},
   pi:{e:'🧺',l:'Picknickplatz',c:'#c5dc8e'},
   be:{e:'🪑',l:'Bank',c:'#ddd3c2'},
-  bs:{e:'🚲',l:'Fahrradladen',c:'#a9c1f2'},
-  rp:{e:'🔧',l:'Reparaturstation',c:'#c4b5f0'}
+  bs:{e:'🚲',l:'Fahrradladen',c:'#a9c1f2',rad:1},
+  rp:{e:'🔧',l:'Reparaturstation',c:'#c4b5f0',rad:1}
 };
 const ORDER=Object.keys(CAT);
 
@@ -197,8 +204,15 @@ const nextQuarter=()=>{const d=new Date();d.setSeconds(0,0);d.setMinutes(Math.ce
 const S={
   cats:Object.assign(Object.fromEntries(ORDER.map(k=>[k,k!=='be'])),LS.get('cats',{})),
   corr:LS.get('corr',300),speed:LS.get('speed',18),gapf:LS.get('gapf',25),gapw:LS.get('gapw',20),
+  // Unterwegs mit dem Rad oder zu Fuß (Wandern): Zeitschätzung, Kategorien, Profile der Routenplanung
+  modus:LS.get('modus','rad')==='wandern'?'wandern':'rad',gehen:LS.get('gehen',4),
   start:nextQuarter(),track:null,pois:[],meta:null,me:null,live:false,curKm:null,view:'map'
 };
+const zuFuss=()=>S.modus==='wandern';
+/** Kategorien des Modus: zu Fuß ohne Fahrradladen und Reparaturstation */
+const kats=()=>ORDER.filter(c=>!(zuFuss()&&CAT[c].rad));
+/** Kategorie gewählt und im Modus vorhanden */
+const katAn=c=>!!S.cats[c]&&!(zuFuss()&&CAT[c].rad);
 
 /* ---------- Geometrie ---------- */
 const RAD=Math.PI/180;
@@ -350,10 +364,45 @@ function hoursAt(p,arr){
     return{open,cls:'closed',txt:nx?`zu · öffnet ${when(nx,d)}`:'geschlossen'};
   }catch{return null}
 }
+/* ---------- Zeit unterwegs ---------- */
+// Rad: fester Schnitt (km/h). Zu Fuß: Gehzeit nach DIN 33466 – 4 km/h in der Ebene, 300 Hm/h
+// bergauf, 500 Hm/h bergab; die größere der Zeiten für Strecke und Höhe plus die Hälfte der
+// kleineren. Ein anderes Gehtempo als 4 km/h ändert alle drei Werte im selben Verhältnis.
+// Für die Ankunft an jedem Ort: Zeit (h) bis zu jedem Punkt, aus den Summen bis dorthin.
+/** Stunden bis zu jedem Punkt pts[i] (cum: Kilometer); ab: Abstieg in m */
+function zeitKurve(pts,cum){
+  const n=cum.length,h=new Array(n);
+  if(!zuFuss()){for(let i=0;i<n;i++)h[i]=cum[i]/S.speed;return {h,ab:0}}
+  const f=S.gehen/4;let auf=0,ab=0,ref=null;
+  for(let i=0;i<n;i++){
+    // Höhenmeter mit 4 m Hysterese gegen Messrauschen (wie in prepTrack)
+    const e=pts[i][2];
+    if(isFinite(e)){if(ref==null)ref=e;else if(e>ref+4){auf+=e-ref;ref=e}else if(e<ref-4){ab+=ref-e;ref=e}}
+    const a=cum[i]/(4*f),b=auf/(300*f)+ab/(500*f);
+    h[i]=Math.max(a,b)+Math.min(a,b)/2;
+  }
+  return {h,ab:Math.round(ab)};
+}
+/** Zeitkurve der Strecke, gemerkt bis sich Modus oder Tempo ändern */
+function zeiten(t){
+  const k=S.modus+'|'+S.speed+'|'+S.gehen;
+  if(t.zt?.k!==k)t.zt={k,...zeitKurve(t.pts,t.cum)};
+  return t.zt;
+}
+/** Stunden vom Start bis Kilometer km */
+function dauer(t,km){
+  const c=t.cum,h=zeiten(t).h,n=c.length;
+  if(!(km>0))return 0;if(km>=c[n-1])return h[n-1];
+  let a=0,b=n-1;while(b-a>1){const m=(a+b)>>1;if(c[m]<=km)a=m;else b=m}
+  return h[a]+(h[b]-h[a])*(c[b]>c[a]?(km-c[a])/(c[b]-c[a]):0);
+}
+/** Stunden → „2 h 05 min“ */
+const fmtDauer=std=>{const m=Math.round(std*60);return `${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`};
 // Ankunftszeit: unterwegs ab jetzt und eigener Position, sonst ab der gewählten Abfahrt
 function arrival(km){
-  if(S.live&&S.curKm!=null)return Date.now()+Math.max(0,km-S.curKm)/S.speed*36e5;
-  return S.start+km/S.speed*36e5;
+  const t=S.track;
+  if(S.live&&S.curKm!=null)return Date.now()+Math.max(0,dauer(t,km)-dauer(t,S.curKm))*36e5;
+  return S.start+dauer(t,km)*36e5;
 }
 
 /* ---------- Anzeige ---------- */
@@ -367,7 +416,7 @@ function gaps(){
   const t=S.track,out=[];
   for(const [key,lim,what] of[['food',S.gapf,'kein Essen'],['water',S.gapw,'kein Wasser']]){
     if(!+lim)continue;
-    const cats=ORDER.filter(c=>CAT[c][key]&&S.cats[c]);if(!cats.length)continue;
+    const cats=ORDER.filter(c=>CAT[c][key]&&katAn(c));if(!cats.length)continue;
     const kms=[0,...S.pois.filter(p=>cats.includes(p.c)).map(p=>p.km),t.km];
     for(let i=1;i<kms.length;i++)if(kms[i]-kms[i-1]>=+lim)out.push({a:kms[i-1],b:kms[i],what,cats});
   }
@@ -380,14 +429,14 @@ function render(){
   document.title=t?t.name+' · Radpausen':'Radpausen';
   // Ohne Tour die Liste (Einleitung) zeigen – außer beim Planen einer Route (routing.js)
   if(!t){if(S.view==='map'&&!document.body.classList.contains('planen'))setView('list');drawMap();return}
-  const vis=S.pois.filter(p=>S.cats[p.c]),cnt={};for(const p of S.pois)cnt[p.c]=(cnt[p.c]||0)+1;
-  const dur=t.km/S.speed*36e5,st=new Date(S.start),en=new Date(S.start+dur);
-  const h=Math.floor(dur/36e5),m=Math.round(dur%36e5/6e4);
+  const vis=S.pois.filter(p=>katAn(p.c)),cnt={};for(const p of S.pois)cnt[p.c]=(cnt[p.c]||0)+1;
+  const std=dauer(t,t.km),st=new Date(S.start),en=new Date(S.start+std*36e5),ab=zeiten(t).ab;
+  const tempo=zuFuss()?`Gehzeit (${String(S.gehen).replace('.',',')} km/h)`:`bei ${S.speed} km/h`;
   $('#sum').innerHTML=`<h2>${esc(t.name)}</h2>
-    <div class="mut small">${fmtKm(t.km)} km${t.up?` · ${t.up.toLocaleString('de-DE')} Hm`:''} · ca. ${h} h ${String(m).padStart(2,'0')} min bei ${S.speed} km/h<br>
-    Abfahrt ${when(st,new Date())} → Ankunft ${when(en,st)} <button type="button" class="ghost small" id="chg" style="padding:2px 8px;margin-left:4px">ändern</button></div>
+    <div class="mut small">${fmtKm(t.km)} km${t.up?` · ${zuFuss()?'↑ ':''}${t.up.toLocaleString('de-DE')} Hm`:''}${ab?` · ↓ ${ab.toLocaleString('de-DE')} Hm`:''} · ca. ${fmtDauer(std)} ${tempo}<br>
+    ${zuFuss()?'Start':'Abfahrt'} ${when(st,new Date())} → Ankunft ${when(en,st)} <button type="button" class="ghost small" id="chg" style="padding:2px 8px;margin-left:4px">ändern</button></div>
     <div class="hp" id="hprof"></div>
-    <div class="chips">${ORDER.filter(c=>cnt[c]||S.cats[c]).map(c=>`<button type="button" class="chip" data-c="${c}" aria-pressed="${!!S.cats[c]}" title="${esc(CAT[c].l)} ein-/ausblenden"><span aria-hidden="true">${CAT[c].e}</span>${esc(CAT[c].l)} <b>${cnt[c]||0}</b></button>`).join('')}</div>
+    <div class="chips">${kats().filter(c=>cnt[c]||S.cats[c]).map(c=>`<button type="button" class="chip" data-c="${c}" aria-pressed="${!!S.cats[c]}" title="${esc(CAT[c].l)} ein-/ausblenden"><span aria-hidden="true">${CAT[c].e}</span>${esc(CAT[c].l)} <b>${cnt[c]||0}</b></button>`).join('')}</div>
     ${gaps().map(g=>`<div class="gap">⚠️ km ${fmtKm(g.a)}–${fmtKm(g.b)}: ${g.what} (${fmtKm(g.b-g.a)} km)</div>`).join('')}`;
   hoehenprofil($('#hprof'),t.pts,t.cum,S.live?S.curKm:null);
   renderLive(vis);
@@ -425,7 +474,7 @@ function drawMap(){
   L.circleMarker(t.pts[t.pts.length-1],{radius:7,color:'#fff',weight:3,fillColor:'#b3261e',fillOpacity:1}).bindTooltip('Ziel').addTo(trackLayer);
   if(fitted!==t.id){map.fitBounds(line.getBounds(),{padding:[24,24]});fitted=t.id}
   for(const p of S.pois){
-    if(!S.cats[p.c])continue;
+    if(!katAn(p.c))continue;
     const hr=hoursAt(p,arrival(p.km));
     const mk=L.marker([p.lat,p.lon],{title:label(p),keyboard:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="mk${hr&&hr.cls==='closed'?' cl':''}" style="--c:${CAT[p.c].c}">${CAT[p.c].e}</div>`})});
     mk.bindPopup(()=>popup(p),{autoPanPaddingTopLeft:[10,60]});
@@ -434,7 +483,7 @@ function drawMap(){
 }
 function navUrl(p){
   return /Android/i.test(navigator.userAgent)?`geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}(${encodeURIComponent(label(p))})`
-    :`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=bicycling`;
+    :`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=${zuFuss()?'walking':'bicycling'}`;
 }
 function popup(p){
   const arr=arrival(p.km),hr=hoursAt(p,arr);
@@ -563,11 +612,31 @@ async function takeShared(){
 
 /* ---------- Einstellungen ---------- */
 const toLocalInput=ms=>{const d=new Date(ms),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
-$('#catbox').innerHTML=ORDER.map(c=>`<label><input type="checkbox" data-c="${c}"> <span aria-hidden="true">${CAT[c].e}</span> ${esc(CAT[c].l).replace('Reparatur','Reparatur&shy;')}</label>`).join('');
-$('#emptycats').innerHTML=ORDER.map(c=>`<li>${CAT[c].e} ${esc(CAT[c].l)}${CAT[c].hint?` (${CAT[c].hint})`:''}</li>`).join('');
+/** Alles, was vom Modus (Rad / zu Fuß) abhängt, außerhalb von render() */
+function modusZeigen(){
+  const f=zuFuss();
+  document.body.dataset.modus=S.modus;
+  $('#catbox').innerHTML=kats().map(c=>`<label><input type="checkbox" data-c="${c}"${S.cats[c]?' checked':''}> <span aria-hidden="true">${CAT[c].e}</span> ${esc(CAT[c].l).replace('Reparatur','Reparatur&shy;')}</label>`).join('');
+  $('#emptycats').innerHTML=kats().map(c=>`<li>${CAT[c].e} ${esc(CAT[c].l)}${CAT[c].hint?` (${CAT[c].hint})`:''}</li>`).join('');
+  $('#emptyh').textContent=f?'Pausen entlang deiner Wanderung':'Pausen entlang deiner Radroute';
+  for(const i of document.querySelectorAll('#dlg input[name=modus]'))i.checked=i.value===S.modus;
+  $('#speedl').textContent=f?'Gehtempo in der Ebene (km/h)':'Ø Geschwindigkeit (km/h)';
+  Object.assign($('#speed'),f?{min:2,max:8,step:0.5}:{min:5,max:45,step:1});
+  $('#speed').value=f?S.gehen:S.speed;
+  $('#dinhinweis').hidden=!f;
+  $('#startl').textContent=f?'Start':'Abfahrt';
+}
+/** Rad oder zu Fuß (Wandern) – auch aus der Routenplanung (routing.js) */
+function modusSetzen(m){
+  if(m!=='rad'&&m!=='wandern'||m===S.modus)return;
+  S.modus=m;LS.set('modus',m);
+  modusZeigen();render();
+  window.rpModusGeaendert?.();
+}
+modusZeigen();
 function openSettings(focus){
-  for(const i of document.querySelectorAll('#catbox input'))i.checked=!!S.cats[i.dataset.c];
-  $('#corr').value=S.corr;$('#corrv').textContent=S.corr+' m';$('#speed').value=S.speed;$('#start').value=toLocalInput(S.start);
+  modusZeigen();
+  $('#corr').value=S.corr;$('#corrv').textContent=S.corr+' m';$('#start').value=toLocalInput(S.start);
   $('#gapf').value=String(S.gapf);$('#gapw').value=String(S.gapw);
   renderTours();
   const m=S.meta||LS.get('meta',null);
@@ -580,7 +649,13 @@ $('#opts').onclick=()=>openSettings();
 $('#catbox').onchange=e=>{const c=e.target.dataset.c;if(c){S.cats[c]=e.target.checked;LS.set('cats',S.cats);render()}};
 $('#corr').oninput=e=>{$('#corrv').textContent=e.target.value+' m'};
 $('#corr').onchange=e=>{S.corr=+e.target.value;LS.set('corr',S.corr);loadPois()};
-$('#speed').onchange=e=>{const v=Math.min(45,Math.max(5,+e.target.value||18));S.speed=v;LS.set('speed',v);render()};
+$('#dlg .modus').onchange=e=>modusSetzen(e.target.value);
+$('#speed').onchange=e=>{
+  const v=+e.target.value;
+  if(zuFuss()){S.gehen=Math.min(8,Math.max(2,Math.round((v||4)*2)/2));LS.set('gehen',S.gehen);e.target.value=S.gehen}
+  else{S.speed=Math.min(45,Math.max(5,v||18));LS.set('speed',S.speed)}
+  render();
+};
 $('#start').onchange=e=>{const v=new Date(e.target.value).getTime();if(isFinite(v)){S.start=v;render()}};
 $('#gapf').onchange=e=>{S.gapf=+e.target.value;LS.set('gapf',S.gapf);render()};
 $('#gapw').onchange=e=>{S.gapw=+e.target.value;LS.set('gapw',S.gapw);render()};
@@ -607,7 +682,7 @@ $('#tours').onclick=e=>{
 const xml=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function exportGpx(){
   const t=S.track;if(!t)return;
-  const wpts=S.pois.filter(p=>S.cats[p.c]).map(p=>` <wpt lat="${p.lat}" lon="${p.lon}">\n  <name>${xml(label(p).slice(0,30))}</name>\n  <desc>${xml(`${CAT[p.c].l}${p.x?' · '+p.x:''} · km ${fmtKm(p.km)}${p.o?' · '+p.o:''}`)}</desc>\n  <type>${xml(CAT[p.c].l)}</type>\n </wpt>\n`).join('');
+  const wpts=S.pois.filter(p=>katAn(p.c)).map(p=>` <wpt lat="${p.lat}" lon="${p.lon}">\n  <name>${xml(label(p).slice(0,30))}</name>\n  <desc>${xml(`${CAT[p.c].l}${p.x?' · '+p.x:''} · km ${fmtKm(p.km)}${p.o?' · '+p.o:''}`)}</desc>\n  <type>${xml(CAT[p.c].l)}</type>\n </wpt>\n`).join('');
   const trk=t.pts.map(p=>`   <trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}">${isFinite(p[2])?`<ele>${p[2]}</ele>`:''}</trkpt>`).join('\n');
   const gpx=`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Radpausen" xmlns="http://www.topografix.com/GPX/1/1">\n <metadata><name>${xml(t.name)}</name><copyright author="OpenStreetMap-Mitwirkende"><license>https://opendatacommons.org/licenses/odbl/</license></copyright></metadata>\n${wpts} <trk>\n  <name>${xml(t.name)}</name>\n  <trkseg>\n${trk}\n  </trkseg>\n </trk>\n</gpx>\n`;
   const fname=t.name.replace(/[\\/:*?"<>|]+/g,'_')+' - Radpausen.gpx';

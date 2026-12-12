@@ -93,7 +93,7 @@ test('Route planen: Profil und Schalter, Punkte setzen, übernehmen und wieder b
   expect(a.profil).toBe('trekking');
   expect(a.optionen.stick_to_cycleroutes).toBe(1);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('rp.routing')))).toEqual(
-    {profil:'trekking',an:{rennrad:{verkehr:true},trekking:{radrouten:true}},eigene:[]});
+    {profil:'trekking',an:{rennrad:{verkehr:true},trekking:{radrouten:true}},eigene:[],wahl:{rad:'trekking'}});
   await page.evaluate(()=>__rpAntwort());
 
   // Übernehmen: wird zur Tour mit Orten
@@ -491,4 +491,81 @@ test('Frühere Ablage der Pläne wird zu Routen',async({page})=>{
   const a=await neueRoute(page,1);
   expect(a.optionen.hills).toBe(1);
   expect(errs).toEqual([]);
+});
+
+test('Wandern: eigene Profile mit Wegschwierigkeit, Gehzeit, Modus folgt der Route',async({page})=>{
+  const errs=await start(page);
+  await page.click('#planen2');
+  const plan=page.locator('#plan');
+  await expect(plan.locator('.pprof button')).toHaveText(['🚴 Rennrad','🚲 Trekking','🪨 Gravel','🚵 MTB']);
+  await plan.locator('#pmodus button[data-m=wandern]').click();
+  await expect(plan.locator('#pmodus button')).toHaveText(['🚲 Rad','🥾 Zu Fuß']);
+  await expect(plan.locator('#pmodus button[data-m=wandern]')).toHaveAttribute('aria-pressed','true');
+  await expect(plan.locator('.pprof button')).toHaveText(['🥾 Wandern','⛰️ Bergwandern']);
+  await expect(plan.locator('.pprof button[data-p=wandern]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('body')).toHaveAttribute('data-modus','wandern');
+  await page.evaluate(()=>map.setView([49.5,10.95],13,{animate:false}));
+  await tippen(page,49.5,10.92);
+  await tippen(page,49.5,10.98);
+  let a=await neueRoute(page,1);
+  expect(a.profil).toBe('hiking-mountain');
+  expect(a.optionen).toEqual({SAC_scale_limit:2,SAC_scale_preferred:1,hiking_routes_preference:1,path_preference:3,consider_elevation:0,
+    consider_town:0,consider_noise:0,consider_forest:0,consider_river:0,iswet:0,allow_steps:1,allow_ferries:1});
+  // Schalter: Bergwege bis T3 und ohne Vorrang für markierte Wege
+  await page.click('#popt summary');
+  await plan.getByLabel('Anspruchsvolle Bergwege erlauben (T3)').check();
+  a=await neueRoute(page,2);
+  expect(a.optionen.SAC_scale_limit).toBe(3);
+  await plan.getByLabel('Markierten Wanderwegen folgen').uncheck();
+  a=await neueRoute(page,3);
+  expect(a.optionen.hiking_routes_preference).toBe(0.2);
+  // Bergwandern
+  await plan.locator('.pprof button[data-p=bergwandern]').click();
+  a=await neueRoute(page,4);
+  expect(a.optionen).toEqual({SAC_scale_limit:3,SAC_scale_preferred:2,path_preference:3,hiking_routes_preference:1,consider_elevation:0,iswet:0});
+  await plan.getByLabel('Alpine Wege erlauben (T4, Trittsicherheit nötig)').check();
+  a=await neueRoute(page,5);
+  expect(a.optionen.SAC_scale_limit).toBe(4);
+  await page.evaluate(()=>__rpAntwort());
+  await expect(page.locator('#pinfo')).toContainText(/4,3 km · ↑ 87 Hm · Bergwandern · ca\. \d h \d\d min/);
+  // Gewähltes Profil je Modus: Rad → Trekking, zurück → Bergwandern
+  await plan.locator('#pmodus button[data-m=rad]').click();
+  await expect(plan.locator('.pprof button[data-p=trekking]')).toHaveAttribute('aria-pressed','true');
+  expect((await neueRoute(page,6)).profil).toBe('trekking');
+  await plan.locator('#pmodus button[data-m=wandern]').click();
+  await expect(plan.locator('.pprof button[data-p=bergwandern]')).toHaveAttribute('aria-pressed','true');
+  expect((await neueRoute(page,7)).profil).toBe('hiking-mountain');
+  await page.evaluate(()=>__rpAntwort());
+  await page.click('#pok');
+  await expect(page.locator('#title')).toHaveText('Bergwandern-Route 4,3 km');
+  await expect(page.locator('#sum')).toContainText(/↑ 87 Hm · ↓ [\d.]+ Hm · ca\. \d h \d\d min Gehzeit \(4 km\/h\)/);
+  await expect(page.locator('#sum')).not.toContainText('Fahrradladen');
+
+  // Aufs Rad gewechselt: Öffnen oder Bearbeiten der Wanderroute schaltet wieder auf Wandern
+  await page.click('#opts');
+  await page.locator('#dlg label').filter({hasText:'mit dem Rad'}).click();
+  await page.click('#dlg .primary');
+  await expect(page.locator('#sum')).toContainText('km/h');
+  await expect(page.locator('#sum')).not.toContainText('Gehzeit');
+  await page.click('nav button[data-v=routen]');
+  await expect(page.locator('#rliste li')).toContainText('⛰️ Bergwandern');
+  await page.locator('#rliste [data-a=bearb]').click();
+  await expect(plan).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-modus','wandern');
+  await expect(plan.locator('.pprof button[data-p=bergwandern]')).toHaveAttribute('aria-pressed','true');
+  expect((await neueRoute(page,8)).optionen.SAC_scale_limit).toBe(4);
+  expect(errs).toEqual([]);
+});
+
+test('Wandern: Profildatei gehört zum Modus, in dem sie geladen wurde',async({page})=>{
+  await start(page);
+  await page.click('#planen2');
+  await page.locator('#pmodus button[data-m=wandern]').click();
+  await page.click('#popt summary');
+  const brf='---context:global\nassign iswet = false # %iswet% | Nasse Wege | boolean\n';
+  await page.setInputFiles('#pbrf',{name:'meinwandern.brf',mimeType:'text/plain',buffer:Buffer.from(brf)});
+  await page.click('#pdlg .primary');
+  await expect(page.locator('.pprof button')).toHaveText(['🥾 Wandern','⛰️ Bergwandern','📄 meinwandern']);
+  await page.locator('#pmodus button[data-m=rad]').click();
+  await expect(page.locator('.pprof button')).toHaveText(['🚴 Rennrad','🚲 Trekking','🪨 Gravel','🚵 MTB']);
 });

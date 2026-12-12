@@ -20,8 +20,14 @@ keine Abfragen an Overpass oder kostenpflichtige Dienste.
 - **Höhenprofil** unter der Zusammenfassung, wenn die Strecke Höhenangaben hat: Antippen oder
   Darüberfahren zeigt Kilometer und Höhe und markiert die Stelle auf der Karte; unterwegs zeigt eine
   blaue Linie die eigene Position.
-- **⚙️ Einstellungen:** Kategorien, Abstand zur Strecke (50–1000 m), Ø-Geschwindigkeit und Abfahrt
-  (für die Ankunftszeiten), gespeicherte Touren, Export.
+- **⚙️ Einstellungen:** unterwegs mit dem Rad oder zu Fuß, Kategorien, Abstand zur Strecke
+  (50–1000 m), Ø-Geschwindigkeit bzw. Gehtempo und Abfahrt (für die Ankunftszeiten), gespeicherte
+  Touren, Export.
+- **🥾 Zu Fuß (Wandern):** Gehzeit nach DIN 33466 statt festem Schnitt – 4 km/h in der Ebene,
+  300 Hm/h bergauf, 500 Hm/h bergab, gerechnet wird die größere der Zeiten für Strecke und Höhe plus
+  die Hälfte der kleineren (bis zu jedem Ort, also auch für die Ankunftszeiten). Ein anderes
+  Gehtempo ändert alle drei Werte im selben Verhältnis. Fahrradläden und Reparaturstationen sind
+  ausgeblendet, „Navigieren“ öffnet die Fußgänger-Navigation.
 - **📍 Unterwegs:** verfolgt den eigenen Standort auf der Strecke; Ankunftszeiten rechnen dann ab jetzt,
   vorbeigefahrene Orte werden ausgegraut, oben steht der Abstand zum nächsten Ort je Kategorie.
 - **Export:** Strecke plus angezeigte Orte als GPX-Wegpunkte, z. B. für den Radcomputer.
@@ -72,6 +78,13 @@ Routing-Engine und keine Routing-Daten mit.
    *Optionen*, z. B. „Ausgeschilderten Radrouten folgen“, „Wenig Verkehr“, „Wenig Höhenmeter“,
    „Städte umfahren“, „Unbefestigte Wege bevorzugen“, „Keine Fähren“. Die Schalter setzen Variablen
    des BRouter-Profils (`extraParams`), Profil und Schalter merkt sich die App.
+   **Zu Fuß** (Umschalter über den Profilen, wie in den Einstellungen): Wandern und Bergwandern,
+   beide mit BRouters `hiking-mountain`. *Wandern* erlaubt Wege bis zur Schwierigkeit T2
+   (`sac_scale` = Bergwandern), Schalter „Anspruchsvolle Bergwege erlauben (T3)“, „Markierten
+   Wanderwegen folgen“, „Naturwege statt Asphalt und Straßen“, „Bei Nässe“ u. a.; *Bergwandern*
+   bevorzugt Bergwege (T2) bis T3, auf Wunsch bis T4 (Alpinwandern). Neben der Länge steht die
+   Gehzeit. Die Planung merkt sich das zuletzt gewählte Profil je Modus; das Öffnen oder Bearbeiten
+   einer Wanderroute schaltet auf „zu Fuß“.
    **Eigene Profile** (unter *Optionen*): „⭐ Als eigenes Profil speichern“ legt das aktuelle Profil
    mit seinen Schaltern unter eigenem Namen ab (z. B. „Feierabend“ = Rennrad + wenig Verkehr).
    „📄 Profildatei laden“ übernimmt eine BRouter-Profildatei (`.brf`), z. B. ein angepasstes Profil
@@ -88,7 +101,7 @@ Routing-Engine und keine Routing-Daten mit.
    liegen im Speicher der App (nicht in der Liste der zuletzt geöffneten Touren, die nur zwölf hält).
 
 Grenzen: Gibt es eine Routing-Kachel nicht, meldet die App, welche in BRouter fehlt. Ältere
-BRouter-Versionen kennen manche Schalter oder das Gravel-Profil nicht (dann wirken die Schalter
+BRouter-Versionen kennen manche Schalter oder das Gravel- bzw. Wanderprofil nicht (dann wirken die Schalter
 nicht bzw. die App meldet das fehlende Profil). „Ort als Zwischenziel“ gibt es nur für in der App
 geplante Routen, nicht für geladene GPX-Dateien. Im Browser gibt es die Planung nicht.
 

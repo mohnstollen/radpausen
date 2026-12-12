@@ -146,3 +146,56 @@ test('Höhenprofil der Strecke: Antippen zeigt Kilometer, Höhe und die Stelle a
   await expect(hp).toBeHidden();
   expect(errs).toEqual([]);
 });
+
+test('Zu Fuß: Gehzeit nach DIN 33466, ohne Fahrradladen und Reparaturstation, bleibt gespeichert',async({page})=>{
+  const errs=await start(page);
+  await open(page);
+  await expect(rows(page)).toHaveCount(11);
+  await expect(page.locator('#sum')).toContainText('7,2 km · 60 Hm · ca. 0 h 24 min bei 18 km/h');
+  await page.click('#opts');
+  await page.locator('#dlg label').filter({hasText:'zu Fuß'}).click();
+  await expect(page.locator('#speedl')).toHaveText('Gehtempo in der Ebene (km/h)');
+  await expect(page.locator('#speed')).toHaveValue('4');
+  await expect(page.locator('#dinhinweis')).toBeVisible();
+  await expect(page.locator('#catbox input[data-c=bs]')).toHaveCount(0);
+  await expect(page.locator('#catbox input[data-c=bk]')).toBeChecked();
+  await page.click('#dlg .primary');
+  // 7,2 km bei 4 km/h = 1,81 h; 60 Hm hoch (0,2 h) und 40 Hm runter (0,08 h) → 1,81 + 0,28/2 = 1,95 h
+  await expect(page.locator('#sum')).toContainText('7,2 km · ↑ 60 Hm · ↓ 40 Hm · ca. 1 h 57 min Gehzeit (4 km/h)');
+  await expect(page.locator('#sum')).toContainText('Start 08:15 → Ankunft 10:11');
+  await expect(rows(page)).toHaveCount(9);
+  await expect(page.locator('#pois')).not.toContainText('Radl Huber');
+  await expect(page.locator('#pois')).not.toContainText('Reparaturstation');
+  await expect(page.locator('.chip[data-c=bs]')).toHaveCount(0);
+  await expect(page.locator('.mk')).toHaveCount(9);
+  // Ankunft am Bäcker (km 0,7) zu Fuß deutlich später als mit dem Rad (08:17)
+  const an=await row(page,'Bäckerei Am Anger').textContent();
+  expect(an).toMatch(/an 08:(2[5-9]|3\d)/);
+  await row(page,'Döner Eck').click();
+  await expect(page.locator('.leaflet-popup-content a',{hasText:'Navigieren'})).toHaveAttribute('href',/travelmode=walking/);
+  // Schneller gehen
+  await page.click('#opts');
+  await page.locator('#speed').fill('5');
+  await page.locator('#speed').dispatchEvent('change');
+  await page.click('#dlg .primary');
+  await expect(page.locator('#sum')).toContainText('ca. 1 h 33 min Gehzeit (5 km/h)');
+  // Nach dem Neuladen weiter zu Fuß; zurück aufs Rad mit dem alten Schnitt
+  await page.reload();
+  await expect(page.locator('#sum')).toContainText('Gehzeit (5 km/h)');
+  await expect(page.locator('body')).toHaveAttribute('data-modus','wandern');
+  await page.click('#opts');
+  await page.locator('#dlg label').filter({hasText:'mit dem Rad'}).click();
+  await expect(page.locator('#speed')).toHaveValue('18');
+  await page.click('#dlg .primary');
+  await expect(page.locator('#sum')).toContainText('ca. 0 h 24 min bei 18 km/h');
+  await expect(rows(page)).toHaveCount(11);
+  expect(errs).toEqual([]);
+});
+
+test('Zu Fuß: Einleitung ohne Fahrradkategorien',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('rp.modus','"wandern"'));
+  await start(page);
+  await expect(page.locator('#emptyh')).toHaveText('Pausen entlang deiner Wanderung');
+  await expect(page.locator('#emptycats')).not.toContainText('Fahrradladen');
+  await expect(page.locator('#emptycats')).toContainText('Schutzhütte');
+});
