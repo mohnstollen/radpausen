@@ -262,6 +262,11 @@ test('Wegzeichen aus osmc:symbol: Hintergrund, Form, Text, immer ein Bild',async
   expect(await px('blue:blue_round',10,10)).toEqual([40,40,0x1f,0x5f,0xd6]);
   // Text in Textfarbe (irgendwo blaue Pixel), leerer Vordergrund davor
   expect(await page.evaluate(()=>{const b=rpOsmcBild('blue:white::Q:blue');for(let i=0;i<b.data.length;i+=4)if(b.data[i]<60&&b.data[i+2]>180)return true;return false})).toBe(true);
+  // Aus echten Daten (Bremen): Jakobsmuschel gelb auf Blau, Pfeil, Text auf schwarzem Grund
+  expect(await px('blue:blue:shell_modern',3,3)).toEqual([40,40,0x1f,0x5f,0xd6]);
+  expect(await page.evaluate(()=>{const b=rpOsmcBild('blue:blue:shell_modern');let n=0;for(let i=0;i<b.data.length;i+=4)if(b.data[i]>200&&b.data[i+1]>180&&b.data[i+2]<80)n++;return n>40})).toBe(true);
+  expect(await px('yellow:white:yellow_pointer',6,10)).toEqual([40,40,0xf2,0xcf,0x00]);
+  expect(await px('black:black::G:white',3,3)).toEqual([40,40,0x1a,0x1a,0x1a]);
   // Unsinn: trotzdem ein Bild (weißes Feld), sonst würde MapLibre warnen
   expect(await px('x',10,10)).toEqual([40,40,255,255,255]);
 });

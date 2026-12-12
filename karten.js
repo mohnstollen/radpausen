@@ -369,7 +369,12 @@ function osmcBild(sym){
     arch:()=>{x.lineWidth=3;x.beginPath();x.arc(10,13,6,Math.PI,0);x.stroke()},
     bowl:()=>{x.lineWidth=3;x.beginPath();x.arc(10,7,6,0,Math.PI);x.stroke()},
     fork:()=>{x.lineWidth=2.6;x.beginPath();x.moveTo(10,17);x.lineTo(10,10);x.lineTo(4,3);x.moveTo(10,10);x.lineTo(16,3);x.stroke()},
+    pointer:()=>{poly([4,3.5],[17,10],[4,16.5]);x.fill()},
+    // Jakobsmuschel (Jakobswege): gelbe Strahlen, die sich nach rechts auffächern
+    shell:()=>MUSCHEL(),shell_modern:()=>MUSCHEL(),
   };
+  const MUSCHEL=()=>{x.strokeStyle=x.fillStyle==='#1a1a1a'?'#f2cf00':x.fillStyle;x.lineWidth=1.6;x.lineCap='round';x.beginPath();
+    for(let k=-3;k<=3;k++){const w=k*0.28;x.moveTo(4,10);x.lineTo(4+13*Math.cos(w),10+13*Math.sin(w))}x.stroke()};
   // Hintergrund
   const hg=(klein[1]||'white').match(/^([a-z]+)(?:_(round|circle|frame))?$/)||[];
   const hf=farbe(hg[1])||'#ffffff',rand='rgba(0,0,0,.55)';

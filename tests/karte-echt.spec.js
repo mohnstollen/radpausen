@@ -62,7 +62,7 @@ test('Echte Offline-Karte: Stil ohne Fehler, Straßen, Wasser und Orte gezeichne
     await page.screenshot({path:test.info().outputPath(`karte-z${z}.png`)});
   }
   // Zu Fuß: Wanderwege mit Wegzeichen (scripts/Routen.java) statt Radrouten
-  await page.evaluate(()=>modusSetzen('wandern'));
+  await page.evaluate(()=>{modusSetzen('wandern');setView('map')}); // ohne Strecke schaltet render() sonst auf die Liste
   for(const z of [12,15]){
     await page.evaluate(([c,z])=>map.setView(c,z,{animate:false}),[mitte,z]);
     await page.waitForTimeout(500);
