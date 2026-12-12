@@ -32,7 +32,8 @@ android {
             storeFile = schluessel
             storePassword = System.getenv("RP_KEYSTORE_PASSWORD")
             keyAlias = System.getenv("RP_KEY_ALIAS")
-            keyPassword = System.getenv("RP_KEY_PASSWORD") ?: System.getenv("RP_KEYSTORE_PASSWORD")
+            // Fehlt das Secret, setzt GitHub einen leeren Wert – dann gilt das Keystore-Passwort
+            keyPassword = System.getenv("RP_KEY_PASSWORD")?.takeIf { it.isNotEmpty() } ?: System.getenv("RP_KEYSTORE_PASSWORD")
         }
     }
 
@@ -83,7 +84,7 @@ abstract class WebApp : DefaultTask() {
 
 val webApp = tasks.register<WebApp>("webApp") {
     quellen.from(fileTree(rootDir.resolve("..")) {
-        include("index.html", "karten.js", "routing.js", "icon-192.png", "vendor/**")
+        include("index.html", "karten.js", "routing.js", "icon-192.png", "vendor/**") // dieselbe Liste in pages.yml („Neue App-Version veröffentlichen“)
     })
 }
 

@@ -146,7 +146,8 @@ jobs:
           NR: ${{ github.run_number }}
         run: |
           # Nur wenn sich seit der letzten App-Version etwas an der App geändert hat
-          teile=(android index.html karten.js icon-192.png vendor)
+          # Gleiche Dateien wie im Gradle-Task webApp (android/app/build.gradle.kts) plus android/
+          teile=(android index.html karten.js routing.js icon-192.png vendor)
           letzte=$(git tag --list 'app-*' --sort=-v:refname | head -1)
           if [ -n "$letzte" ] && git diff --quiet "$letzte" HEAD -- "${teile[@]}"; then
             echo "Keine Änderung an der App seit $letzte"; exit 0
