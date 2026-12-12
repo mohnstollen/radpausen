@@ -90,6 +90,17 @@ dialog h3{margin:16px 0 6px;font-size:14px;text-transform:uppercase;letter-spaci
 #drop{position:fixed;inset:0;background:rgba(31,111,74,.85);color:#fff;display:none;place-items:center;font-size:22px;font-weight:600;z-index:2000}
 body.dragging #drop{display:grid}
 .att{font-size:11px;padding:6px 12px 14px}
+.hp{margin-top:8px;user-select:none;-webkit-user-select:none}
+.hp-fl{position:relative;height:var(--hph,72px);touch-action:pan-y;cursor:crosshair}
+.hp-fl svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hp-f{fill:var(--acc);opacity:.22}
+.hp-l{fill:none;stroke:var(--acc);stroke-width:2}
+.hp-pos{stroke:#2f7bf5;stroke-width:2}
+.hp-y{position:absolute;left:3px;font-size:11px;color:var(--mut);line-height:1;pointer-events:none}
+.hp-x{position:absolute;top:0;bottom:0;width:0;border-left:1.5px solid #e8590c;pointer-events:none}
+.hp-tip{position:absolute;top:-2px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow)}
+.hp-fuss{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
+.pp .acts button{font-size:13px;padding:5px 9px;border-radius:7px}
 </style>
 </head>
 <body data-view="map">
@@ -368,15 +379,17 @@ function render(){
   $('#title').textContent=t?t.name:'Radpausen';
   document.title=t?t.name+' · Radpausen':'Radpausen';
   // Ohne Tour die Liste (Einleitung) zeigen – außer beim Planen einer Route (routing.js)
-  if(!t){if(S.view!=='list'&&!document.body.classList.contains('planen'))setView('list');drawMap();return}
+  if(!t){if(S.view==='map'&&!document.body.classList.contains('planen'))setView('list');drawMap();return}
   const vis=S.pois.filter(p=>S.cats[p.c]),cnt={};for(const p of S.pois)cnt[p.c]=(cnt[p.c]||0)+1;
   const dur=t.km/S.speed*36e5,st=new Date(S.start),en=new Date(S.start+dur);
   const h=Math.floor(dur/36e5),m=Math.round(dur%36e5/6e4);
   $('#sum').innerHTML=`<h2>${esc(t.name)}</h2>
     <div class="mut small">${fmtKm(t.km)} km${t.up?` · ${t.up.toLocaleString('de-DE')} Hm`:''} · ca. ${h} h ${String(m).padStart(2,'0')} min bei ${S.speed} km/h<br>
     Abfahrt ${when(st,new Date())} → Ankunft ${when(en,st)} <button type="button" class="ghost small" id="chg" style="padding:2px 8px;margin-left:4px">ändern</button></div>
+    <div class="hp" id="hprof"></div>
     <div class="chips">${ORDER.filter(c=>cnt[c]||S.cats[c]).map(c=>`<button type="button" class="chip" data-c="${c}" aria-pressed="${!!S.cats[c]}" title="${esc(CAT[c].l)} ein-/ausblenden"><span aria-hidden="true">${CAT[c].e}</span>${esc(CAT[c].l)} <b>${cnt[c]||0}</b></button>`).join('')}</div>
     ${gaps().map(g=>`<div class="gap">⚠️ km ${fmtKm(g.a)}–${fmtKm(g.b)}: ${g.what} (${fmtKm(g.b-g.a)} km)</div>`).join('')}`;
+  hoehenprofil($('#hprof'),t.pts,t.cum,S.live?S.curKm:null);
   renderLive(vis);
   const now=new Date();
   $('#pois').innerHTML=vis.length?vis.map((p,i)=>{
@@ -430,8 +443,56 @@ function popup(p){
     <div class="row">km ${fmtKm(p.km)} · ${fmtM(p.off)} ${p.side>0?'rechts':'links'} der Strecke</div>
     <div class="row">Ankunft ca. ${when(new Date(arr),new Date())}${hr?` · <span class="${hr.cls}">${esc(hr.txt)}</span>`:''}</div>
     ${p.o?`<div class="row mut small">${esc(p.o)}</div>`:''}
-    <div class="acts"><a href="${esc(navUrl(p))}" target="_blank" rel="noopener">Navigieren</a><a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=18/${p.lat}/${p.lon}" target="_blank" rel="noopener">In OSM ansehen</a></div></div>`;
+    <div class="acts"><a href="${esc(navUrl(p))}" target="_blank" rel="noopener">Navigieren</a><a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=18/${p.lat}/${p.lon}" target="_blank" rel="noopener">In OSM ansehen</a>${window.rpPopupAktion?.(p)||''}</div></div>`;
 }
+/* ---------- Höhenprofil (geladene Strecke und Routenplanung) ---------- */
+let hpPunkt=null;
+function hpMarke(q){
+  if(!q){if(hpPunkt){hpPunkt.remove();hpPunkt=null}return}
+  if(!hpPunkt)hpPunkt=L.circleMarker(q,{radius:7,color:'#fff',weight:3,fillColor:'#e8590c',fillOpacity:1,interactive:false}).addTo(map);
+  else hpPunkt.setLatLng(q);
+}
+/** Profil aus Punkten [lat,lon,Höhe] und Kilometern cum in el zeichnen; posKm: eigene Position (unterwegs) */
+function hoehenprofil(el,pts,cum,posKm){
+  if(!el)return;
+  const n=pts?.length||0;let ok=0;for(let i=0;i<n;i++)if(isFinite(pts[i][2]))ok++;
+  const km=n?cum[n-1]:0;
+  if(n<2||!(km>0)||ok<Math.max(2,n/2)){el.hidden=true;el.innerHTML='';return}
+  // Fehlende Höhen mit dem Nachbarn auffüllen
+  const e=pts.map(p=>p[2]);let v=NaN;
+  for(let i=0;i<n;i++){if(isFinite(e[i]))v=e[i];else e[i]=v}
+  for(let i=n-1;i>=0;i--){if(isFinite(e[i]))v=e[i];else e[i]=v}
+  const W=600,H=100,ys=[];let j=0;
+  for(let c=0;c<=W;c++){
+    const d=km*c/W;while(j<n-2&&cum[j+1]<d)j++;
+    const a=cum[j],b=cum[j+1],u=b>a?Math.min(1,Math.max(0,(d-a)/(b-a))):0;ys.push(e[j]+(e[j+1]-e[j])*u);
+  }
+  let lo=Math.min(...ys),hi=Math.max(...ys);
+  if(hi-lo<40){const m=(hi+lo)/2;lo=m-20;hi=m+20}
+  const y=v=>(H-3-(v-lo)/(hi-lo)*(H-14)).toFixed(1);
+  const linie=ys.map((v,c)=>(c?'L':'M')+c+','+y(v)).join('');
+  const pos=posKm!=null&&posKm>=0&&posKm<=km?`<line class="hp-pos" vector-effect="non-scaling-stroke" x1="${posKm/km*W}" x2="${posKm/km*W}" y1="0" y2="${H}"/>`:'';
+  const r=v=>Math.round(v).toLocaleString('de-DE')+' m';
+  el.hidden=false;
+  el.innerHTML=`<div class="hp-fl" role="img" aria-label="Höhenprofil: ${r(Math.min(...ys))} bis ${r(Math.max(...ys))}">
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="hp-f" d="${linie}L${W},${H}L0,${H}Z"/><path class="hp-l" vector-effect="non-scaling-stroke" d="${linie}"/>${pos}</svg>
+    <span class="hp-y" style="top:2px">${r(Math.max(...ys))}</span><span class="hp-y" style="bottom:2px">${r(Math.min(...ys))}</span>
+    <div class="hp-x" hidden></div><div class="hp-tip" hidden></div></div>
+    <div class="hp-fuss"><span>0</span><span>${fmtKm(km)} km</span></div>`;
+  const fl=el.firstElementChild,x=fl.querySelector('.hp-x'),tip=fl.querySelector('.hp-tip');
+  const zeigen=ev=>{
+    const rc=fl.getBoundingClientRect(),f=Math.min(1,Math.max(0,(ev.clientX-rc.left)/rc.width)),d=f*km;
+    let a=0,b=n-1;while(b-a>1){const m=(a+b)>>1;if(cum[m]<=d)a=m;else b=m}
+    const u=cum[b]>cum[a]?(d-cum[a])/(cum[b]-cum[a]):0,q=[pts[a][0]+(pts[b][0]-pts[a][0])*u,pts[a][1]+(pts[b][1]-pts[a][1])*u];
+    x.hidden=tip.hidden=false;x.style.left=tip.style.left=(f*100)+'%';
+    tip.style.left=`clamp(40px,${f*100}%,calc(100% - 40px))`;
+    tip.textContent=`km ${fmtKm(d)} · ${r(e[a]+(e[b]-e[a])*u)}`;
+    hpMarke(q);
+  };
+  fl.onpointerdown=zeigen;fl.onpointermove=e=>{if(e.pointerType==='mouse'||e.buttons)zeigen(e)};
+  fl.onpointerleave=e=>{if(e.pointerType==='mouse'){x.hidden=tip.hidden=true;hpMarke(null)}};
+}
+
 function showOnMap(p){
   setView('map');
   requestAnimationFrame(()=>{map.invalidateSize();map.setView([p.lat,p.lon],Math.max(map.getZoom(),16));markers.get(p)?.openPopup()});
@@ -477,6 +538,7 @@ async function openText(text,fname){
   }catch(e){alert(e.message)}
 }
 function useTrack(t,isNew){
+  hpMarke(null);
   S.track=t;S.pois=[];S.curKm=null;ohCache.clear();
   if(isNew){saveTour(t);S.start=nextQuarter();setView(innerWidth<900?'list':'map')}
   render();loadPois();
