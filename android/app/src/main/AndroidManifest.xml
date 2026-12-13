@@ -16,6 +16,9 @@
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
+    <!-- App-Update: neue radpausen.apk aus den Releases installieren (Android fragt vorher) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Routenplanung: Rechendienst der App BRouter (ab Android 11 nur sichtbar, wenn hier genannt) -->
     <queries>
         <package android:name="btools.routingapp" />
@@ -71,6 +74,17 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+
+        <!-- Update-APK an den Paketinstaller übergeben (res/xml/dateien.xml) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.dateien"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/dateien" />
+        </provider>
 
         <receiver
             android:name=".DownloadFertig"

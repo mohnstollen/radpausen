@@ -25,7 +25,7 @@ Oberfläche und Kommentare.
 ## Android-App und Offline-Karten
 
 - `android/` – Gradle-Projekt (Kotlin, ohne Compose). `app/`: WebView lädt die Web-App aus den
-  Assets (Task `webApp` kopiert index.html, karten.js, routing.js, geraet.js, cockpit.js, vendor/ bei jedem Build) über
+  Assets (Task `webApp` kopiert index.html, karten.js, routing.js, geraet.js, cockpit.js, update.js, vendor/ bei jedem Build) über
   `https://appassets.androidplatform.net/`; Brücke `RadpausenAndroid` in `Bruecke.kt`
   (index.html prüft `window.RadpausenAndroid` → `APP`); `Karten.kt` lädt Regionen per
   DownloadManager nach `getExternalFilesDir("karten")`, prüft SHA-256; `/karte/{z}/{x}/{y}.pbf`
@@ -51,6 +51,13 @@ Oberfläche und Kommentare.
   `[lat·1e5, lon·1e5, Art, Winkel, Ausfahrt]`), sonst Schätzung aus dem Verlauf. Positionen über
   `rpCockpit.position({lat,lon,v,kurs,gen,t})` (GPS oder Probefahrt), Fahrt in `rp.fahrt`, Brücke
   `akku()`, `vibrieren("an,aus,…")`. Tests in `tests/cockpit.spec.js` (Strecke `fixtures/haken.gpx`).
+- `update.js` – nur in der App: App-Update. Fragt `api.github.com/repos/<repo>/releases` nach dem
+  höchsten `app-1.<Nr>` mit `radpausen.apk` (einmal am Tag, `rp.upd.t`; weggeklickt `rp.upd.spaeter`),
+  Hinweis `#updhinweis`, Dialog `#upddlg`, Abschnitt „App“ in den Einstellungen. Brücke
+  `updateLaden(json)`/`updateAbbrechen()`, Fortschritt per `rpUpdate({phase,text,anteil})`;
+  `Aktualisierung.kt` lädt nur aus den Releases von `BuildConfig.REPO` (`-Prepo`), prüft SHA-256
+  (`digest` des Assets) und Paket, übergibt per FileProvider (`res/xml/dateien.xml`) an den
+  Installer. Tests in `tests/update.spec.js`.
 - Höhenprofil: `hoehenprofil()` in index.html (Strecke in `#sum`, Planung in `#pprofil`).
 - `scripts/build_karten.py` – Regionen = Blätter im Geofabrik-Verzeichnis, `pmtiles extract` je
   Region, schreibt `karten.json`; `--routen`: Kacheln aus `scripts/Routen.java` (Planetiler-Profil,

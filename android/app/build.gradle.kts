@@ -10,6 +10,8 @@ plugins {
 val versionNr = (findProperty("versionCode") as String?)?.toInt() ?: 1
 // Hier liegen Ortsdaten (data/), das Kartenverzeichnis (karten.json) und bsc300.html
 val webBasis = (findProperty("webBase") as String?) ?: "https://mohnstollen.github.io/radpausen/"
+// Repository mit den App-Releases (app-1.<Nr>/radpausen.apk) für das Update in der App
+val repo = (findProperty("repo") as String?) ?: "mohnstollen/radpausen"
 
 // Signieren: Schlüssel aus Umgebungsvariablen (im Workflow aus den Repository-Secrets)
 val schluessel = System.getenv("RP_KEYSTORE")?.let { file(it) }?.takeIf { it.isFile }
@@ -25,6 +27,7 @@ android {
         versionCode = versionNr
         versionName = "1.$versionNr"
         buildConfigField("String", "WEB", "\"$webBasis\"")
+        buildConfigField("String", "REPO", "\"$repo\"")
     }
 
     signingConfigs {
@@ -84,7 +87,7 @@ abstract class WebApp : DefaultTask() {
 
 val webApp = tasks.register<WebApp>("webApp") {
     quellen.from(fileTree(rootDir.resolve("..")) {
-        include("index.html", "karten.js", "routing.js", "geraet.js", "cockpit.js", "icon-192.png", "vendor/**") // dieselbe Liste in pages.yml („Neue App-Version veröffentlichen“)
+        include("index.html", "karten.js", "routing.js", "geraet.js", "cockpit.js", "update.js", "icon-192.png", "vendor/**") // dieselbe Liste in pages.yml („Neue App-Version veröffentlichen“)
     })
 }
 

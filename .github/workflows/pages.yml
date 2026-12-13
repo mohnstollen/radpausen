@@ -115,7 +115,7 @@ jobs:
           # Maven Central lehnt Runner manchmal ab (429) – dann bis zu zweimal neu versuchen
           for versuch in 1 2 3; do
             if ./gradlew --no-daemon :kern:test :app:lintDebug :app:assembleDebug :app:assembleRelease \
-                -PversionCode="$NR" -PwebBase="https://${OWNER,,}.github.io/${REPO}/" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+                -PversionCode="$NR" -Prepo="$GITHUB_REPOSITORY" -PwebBase="https://${OWNER,,}.github.io/${REPO}/" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
                [ "${PIPESTATUS[0]}" = 0 ]; then ok=1; break; fi
             grep -q "status code 429\|Could not resolve\|Could not GET" "$RUNNER_TEMP/gradle.log" || exit 1
             echo "::warning::Abhängigkeiten nicht erreichbar (Versuch $versuch) – neuer Versuch in 60 s"
@@ -147,7 +147,7 @@ jobs:
         run: |
           # Nur wenn sich seit der letzten App-Version etwas an der App geändert hat
           # Gleiche Dateien wie im Gradle-Task webApp (android/app/build.gradle.kts) plus android/
-          teile=(android index.html karten.js routing.js geraet.js cockpit.js icon-192.png vendor)
+          teile=(android index.html karten.js routing.js geraet.js cockpit.js update.js icon-192.png vendor)
           letzte=$(git tag --list 'app-*' --sort=-v:refname | head -1)
           if [ -n "$letzte" ] && git diff --quiet "$letzte" HEAD -- "${teile[@]}"; then
             echo "Keine Änderung an der App seit $letzte"; exit 0
