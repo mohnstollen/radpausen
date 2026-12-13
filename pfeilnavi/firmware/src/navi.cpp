@@ -237,6 +237,7 @@ Pfeil Navi::schritt(const Fix& f) {
     a.winkel = h.winkel;
     a.bis = bis > 0 ? bis : 0;
     a.vorlauf = vorlauf;
+    a.idx = (int16_t)i;
     return letzter_ = a;
   }
 
@@ -250,6 +251,28 @@ Pfeil Navi::schritt(const Fix& f) {
   a.winkel = glatt_;
   a.unsicher = !kursFrisch_;
   return letzter_ = a;
+}
+
+Signal Melder::schritt(const Pfeil& p) {
+  const Anzeige vorher = vorher_;
+  vorher_ = p.art;
+  if (p.art == Anzeige::ABZWEIG && p.idx >= 0) {
+    // GPS-Sprung zurück vor den Abzweig: nicht noch einmal melden (idx bleibt gemerkt)
+    if (p.bis < jetzt_ && gemeldet_ != p.idx) {
+      gemeldet_ = angekuendigt_ = p.idx;
+      return Signal::JETZT;
+    }
+    if (angekuendigt_ != p.idx && gemeldet_ != p.idx) {
+      angekuendigt_ = p.idx;
+      return Signal::ANKUENDIGUNG;
+    }
+    return Signal::KEINS;
+  }
+  if ((p.art == Anzeige::ABSEITS || p.art == Anzeige::WENDEN) && p.art != vorher &&
+      vorher != Anzeige::ABSEITS && vorher != Anzeige::WENDEN)
+    return Signal::ABSEITS;
+  if (p.art == Anzeige::ZIEL && vorher != Anzeige::ZIEL && vorher != Anzeige::KEINE_ROUTE) return Signal::ZIEL;
+  return Signal::KEINS;
 }
 
 }  // namespace pn

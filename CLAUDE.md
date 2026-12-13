@@ -67,7 +67,7 @@ Oberfläche und Kommentare.
   (ESP32-2432S028R, GPS an CN1), zeigt nur einen Pfeil, Route liegt auf dem Gerät. `firmware/` (PlatformIO,
   `pio run -e sharp|rund|cyd|cyd2usb`, Belegung in `pins.h`, Route-Felder auf dem Heap): Kern `navi.cpp`
   reines C++ (Route `PNV1` lesen, Position auf der Route, Pfeil), `funk.cpp` BLE (NimBLE 2.x), `gps.cpp`,
-  `anzeige.cpp` (Adafruit_GFX). `sender.js` baut die Bytes (Douglas-Peucker, Abzweige wie
+  `anzeige.cpp` (Adafruit_GFX), `ton.cpp` (Töne nach `pn::Melder`, CYD-Lautsprecher IO26). `sender.js` baut die Bytes (Douglas-Peucker, Abzweige wie
   `hinweiseGeometrie()` oder aus Kurzform `h`) und sendet per Web Bluetooth; Seite `senden.html`.
   Format/Ablauf in `pfeilnavi/protokoll.md` – Änderungen immer in sender.js und navi.cpp zugleich.
   Gehäuse `gehaeuse/gehaeuse.scad`.

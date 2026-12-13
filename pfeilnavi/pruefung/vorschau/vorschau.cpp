@@ -20,15 +20,16 @@ int main(int argc, char** argv) {
   using namespace pn;
   anzeige::beginnen();
   Pfeil p;
-  auto z = [&](const char* n, Anzeige a, float w, uint8_t hw = GERADE, bool uns = false, int nr = 0, float bis = 0) {
+  auto z = [&](const char* n, Anzeige a, float w, uint8_t hw = GERADE, bool uns = false, int nr = 0, float bis = 0, bool inv = false) {
     p = Pfeil(); p.art = a; p.winkel = w; p.hinweis = hw; p.unsicher = uns; p.nr = nr; p.bis = bis; p.vorlauf = 100;
-    anzeige::pfeil(p, n[0] == '9' ? 9 : 80, false); speichern(o, n);
+    anzeige::pfeil(p, n[0] == '9' ? 9 : 80, inv); speichern(o, n);
   };
   z("1_folgen", Anzeige::FOLGEN, -12);
   z("2_stand", Anzeige::FOLGEN, 20, GERADE, true);
   z("3_links", Anzeige::ABZWEIG, -90, LINKS, false, 0, 183);
   z("4_leicht_rechts", Anzeige::ABZWEIG, 40, LEICHT_R, false, 0, 1240);
   z("5_scharf_links", Anzeige::ABZWEIG, -140, SCHARF_L, false, 0, 10);
+  z("5a_jetzt_blinkt", Anzeige::ABZWEIG, -140, SCHARF_L, false, 0, 10, true);
   z("6_kreisel", Anzeige::ABZWEIG, 90, KREISEL, false, 2, 62);
   z("7_wenden", Anzeige::ABZWEIG, 180, WENDE, false, 0, 430);
   z("8_abseits", Anzeige::ABSEITS, 150);

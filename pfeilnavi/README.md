@@ -14,6 +14,7 @@ Von links oben nach rechts unten:
 - **folgen:** Der Pfeil zeigt 40 m voraus.
 - **stand:** Hohl, weil die Richtung unsicher ist.
 - **Abzweige:** links, leicht rechts, scharf links, Kreisverkehr, Wenden. Der Abbiegepfeil erscheint ab 250 m vor dem Abzweig, bei schneller Fahrt früher (30 s Fahrzeit, bei 36 km/h also 300 m), und zeigt die Entfernung als Zahl: über 200 m in 50-m-Schritten, darunter in 10-m-Schritten, die letzten 25 m „jetzt“. Zwischen den Abzweigen steht der gerade Pfeil.
+- **jetzt blinkt:** Bei der Ankündigung kehrt sich das Bild einmal um (CYD: grüne LED, Piepton). Auf den letzten 25 m blinkt es im Sekundentakt, das CYD piept dreimal.
 - **wenden**
 - **abseits:** Der Pfeil zeigt zurück zur Route und blinkt.
 - **Ziel:** Rechts oben das Akku-Symbol, wenn er knapp wird.
@@ -139,7 +140,8 @@ meist bei) an den Stecker **CN1**. Gelötet wird nichts.
 **Bedienung:**
 - **Taster:** Statt eines eigenen Tasters dient die **BOOT-Taste** – oder ein Tipp irgendwo auf den Bildschirm. Der Touch wird nur als „berührt“ ausgewertet (Leitung PENIRQ an IO36), Koordinaten braucht es nicht.
 - **Einschalten aus dem Tiefschlaf:** mit BOOT.
-- **RGB-LED:** leuchtet rot, solange man abseits oder in die falsche Richtung fährt.
+- **RGB-LED:** leuchtet rot, solange man abseits oder in die falsche Richtung fährt. Grün blitzt sie bei der Ankündigung eines Abzweigs und blinkt auf den letzten 25 m davor.
+- **Ton:** Das CYD hat einen Verstärker auf der Platine (Stecker **SPEAK**, 2-polig, 1,25 mm, an IO26). Dort einen kleinen Lautsprecher 8 Ω, 0,5–2 W anstecken (z. B. „Lautsprecher 8 Ω 1 W mit JST-1,25-Stecker“, 2–5 €, gibt es oft im Set mit dem CYD). Er piept einmal bei der Ankündigung, dreimal hoch auf den letzten 25 m („jetzt“), tief beim Verlassen der Route und mit einem Dreiklang am Ziel. **Zweimal kurz tippen** schaltet den Ton aus und wieder an (bleibt gespeichert). Für den Lautsprecher im Gehäuse ein paar Löcher vorsehen; bei Regen hilft ein Stück Gore-Tex- oder Lautsprecher-Vlies dahinter.
 
 **Strom:** Das CYD will 5 V. Ein LiPo direkt an VIN reicht nicht: Der Regler auf der Platine
 braucht etwa 1 V mehr, als er ausgibt. Es gibt drei Wege:
@@ -189,6 +191,7 @@ pio device monitor             # Ausgaben über USB
 
 **Bedienung:**
 - **Taster kurz:** zeigt den Akkustand.
+- **Taster zweimal kurz:** Ton an/aus (CYD; XIAO nur mit Summer, siehe `PIN_TON` in `pins.h`).
 - **Taster 2 s halten:** schaltet aus (Tiefschlaf). Das GPS geht dabei in den Backup-Modus und findet beim nächsten Einschalten nach wenigen Sekunden wieder einen Fix.
 - **Taster im Aus drücken:** schaltet ein. Das Gerät macht an derselben Stelle der Route weiter.
 - **Schiebeschalter:** trennt den Akku ganz.
@@ -238,6 +241,7 @@ npx playwright test tests/pfeilnavi.spec.js          # Sendeseite mit nachgebild
 - **CYD:**
   - ob PENIRQ des Touch ohne weitere Einstellung meldet
   - die Richtung des Lichtsensors
+  - Lautstärke des Lautsprechers (Frequenzen in `ton.cpp`; leiser über einen Widerstand in der Lautsprecherleitung)
   - ob der Heap nach dem Bluetooth-Start reicht (Route und Puffer, etwa 150 KB, werden vorher geholt)
 - **Auf echter Hardware ausprobieren:**
   - Baudrate des GPS (die Firmware sucht sie selbst)

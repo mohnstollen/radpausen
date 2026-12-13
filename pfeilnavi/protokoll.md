@@ -75,5 +75,6 @@ Einmal je GPS-Fix (1 Hz):
 5. **Folgen:** Sonst zeigt ein gerader Pfeil auf den Punkt 40 m voraus, bezogen auf die Fahrtrichtung, geglättet.
 6. **Fahrtrichtung:** Sie kommt vom GPS und ist erst ab 1,5 m/s brauchbar. Im Stand bleibt die letzte Richtung, und der Pfeil wird hohl gezeichnet. Ohne Fix (Tunnel) bleibt der letzte Pfeil ebenfalls hohl.
 7. **Ziel:** 25 m vor dem Ende erscheint die Zielflagge.
+8. **Ton und Blinken (`Melder`):** Aus der Folge der Pfeile entstehen Ereignisse, je Abzweig (`Pfeil.idx`) höchstens einmal: `ANKUENDIGUNG` beim ersten Abbiegepfeil, `JETZT` unter 25 m, `ABSEITS` beim Wechsel zu Abseits oder Wenden, `ZIEL` beim Erreichen. Springt die Position zurück, wird nicht erneut gemeldet. `main.cpp` macht daraus Töne (`ton.cpp`), LED und ein umgekehrtes Bild (einmal bei der Ankündigung, blinkend unter 25 m und abseits).
 
 Alle Schwellen stehen in `pn::Parameter` (navi.h).

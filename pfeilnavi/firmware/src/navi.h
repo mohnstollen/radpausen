@@ -64,6 +64,7 @@ struct Pfeil {
   uint8_t nr = 0;            // Ausfahrt im Kreisverkehr
   float bis = 0;             // ABZWEIG: Meter bis zum Abzweig, ABSEITS: Abstand zur Route
   float vorlauf = 0;         // ABZWEIG: ab dieser Entfernung wird er angezeigt
+  int16_t idx = -1;          // ABZWEIG: Nummer des Hinweises (für Ton und Blinken)
 };
 
 struct Parameter {
@@ -105,6 +106,22 @@ class Navi {
   bool hatteFix_ = false;
   float glatt_ = 0;
   Pfeil letzter_;
+};
+
+// Wann piepen/blinken? Aus der Folge der Pfeile die Ereignisse, je Abzweig höchstens einmal:
+// ANKUENDIGUNG beim ersten Erscheinen, JETZT unter `jetzt` Metern, ABSEITS beim Verlassen der Route.
+enum class Signal : uint8_t { KEINS = 0, ANKUENDIGUNG, JETZT, ABSEITS, ZIEL };
+
+class Melder {
+ public:
+  explicit Melder(float jetzt = 25) : jetzt_(jetzt) {}
+  Signal schritt(const Pfeil& p);
+  static bool jetztPhase(const Pfeil& p, float jetzt = 25) { return p.art == Anzeige::ABZWEIG && p.bis < jetzt; }
+
+ private:
+  float jetzt_;
+  int16_t angekuendigt_ = -1, gemeldet_ = -1;
+  Anzeige vorher_ = Anzeige::KEINE_ROUTE;
 };
 
 }  // namespace pn

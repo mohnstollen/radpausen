@@ -1,7 +1,7 @@
 // Pfeilnavi – Firmware für Seeed XIAO ESP32-C3 oder CYD (ESP32-2432S028R) + u-blox-M10-GPS + Anzeige.
 // Die Route liegt auf dem Gerät (LittleFS /route.bin). Unterwegs braucht es kein Handy.
 //
-// Bedienung (ein Taster):  kurz = Akkustand zeigen · 2 s halten = aus · drücken im Aus = an
+// Bedienung (ein Taster):  kurz = Akkustand zeigen · 2× kurz = Ton an/aus · 2 s halten = aus · drücken im Aus = an
 // CYD: Taster = BOOT-Taste oder irgendwo aufs Display tippen; einschalten mit BOOT.
 // Aufbau und Ablauf: pfeilnavi/README.md, Bluetooth und Format: pfeilnavi/protokoll.md.
 #include <Arduino.h>
@@ -14,9 +14,11 @@
 #include "gps.h"
 #include "navi.h"
 #include "pins.h"
+#include "ton.h"
 
 static pn::Route route;  // Felder ~110 KB auf dem Heap, vor Bluetooth angelegt (setup)
 static pn::Navi navi;
+static pn::Melder melder;  // wann piepen und blinken
 static bool routeDa = false;
 
 // Übersteht den Tiefschlaf: nach dem Einschalten geht es an derselben Stelle weiter
@@ -67,13 +69,15 @@ static void touchBereit() {
 }
 #endif
 
-// RGB-LED (CYD): rot abseits oder falsche Richtung, sonst aus – auch aus dem Augenwinkel sichtbar
-static void led(const pn::Pfeil& p) {
+// RGB-LED (CYD): rot abseits oder falsche Richtung, grün kurz bei der Ankündigung und blinkend
+// auf den letzten Metern vor dem Abzweig – auch aus dem Augenwinkel sichtbar
+static void led(bool rot, bool gruen) {
 #if PIN_LED_ROT >= 0
-  bool rot = p.art == pn::Anzeige::ABSEITS || p.art == pn::Anzeige::WENDEN;
   digitalWrite(PIN_LED_ROT, rot ? LOW : HIGH);
+  digitalWrite(PIN_LED_GRUEN, gruen ? LOW : HIGH);
 #else
-  (void)p;
+  (void)rot;
+  (void)gruen;
 #endif
 }
 static int akkuProzent(int mv) {  // grobe Entladekurve einer LiPo-Zelle
@@ -120,12 +124,13 @@ static void ausschalten() {
   rtcFortschritt = navi.fortschritt();
   rtcRoute = routeDa ? route.crc : 0;
   anzeige::meldung("Aus");
+  ton::aus();
   gps::schlafen();
   while (gedrueckt()) delay(10);  // loslassen abwarten, sonst gleich wieder an
   delay(300);
   anzeige::aus();
 #if PIN_LED_ROT >= 0
-  digitalWrite(PIN_LED_ROT, HIGH);
+  led(false, false);
 #endif
 #if CONFIG_IDF_TARGET_ESP32  // CYD: BOOT-Taste (GPIO 0, Pull-up auf der Platine)
   esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_TASTER, 0);
@@ -153,6 +158,7 @@ void setup() {
 #endif
   analogReadResolution(12);
   anzeige::beginnen();
+  ton::beginnen();
 
   int mv = akkuMv();
   if (mv > 1000 && mv < 3350) {  // Akku leer: gar nicht erst starten
@@ -175,17 +181,32 @@ void setup() {
 
 /* ---------- Schleife ---------- */
 void loop() {
-  static uint32_t zuletzt = 0, tasterAb = 0, akkuBis = 0, statusZeit = 0;
+  static uint32_t zuletzt = 0, tasterAb = 0, akkuBis = 0, statusZeit = 0, tippZeit = 0, tonBis = 0, gruenBis = 0;
   static int akku = -1;
   static bool blink = false;
   const uint32_t jetzt = millis();
+  ton::weiter();
 
-  // Taster: kurz = Akku, lang = aus
+  // Taster: kurz = Akku, zweimal kurz = Ton an/aus, lang = aus
   bool unten = gedrueckt();
   if (unten && !tasterAb) tasterAb = jetzt;
   if (unten && tasterAb && jetzt - tasterAb > 2000) ausschalten();
   if (!unten && tasterAb) {
-    if (jetzt - tasterAb > 50) akkuBis = jetzt + 3000;
+    if (jetzt - tasterAb > 50) {
+      if (tippZeit && jetzt - tippZeit < 600) {
+        ton::umschalten();
+        tonBis = jetzt + 1500;
+        akkuBis = tippZeit = 0;
+#if PIN_TON >= 0
+        anzeige::meldung(ton::an() ? "Ton an" : "Ton aus");
+#else
+        anzeige::meldung("kein Ton", "nicht verbaut");
+#endif
+      } else {
+        akkuBis = jetzt + 3000;
+        tippZeit = jetzt;
+      }
+    }
     tasterAb = 0;
   }
 
@@ -217,9 +238,18 @@ void loop() {
       ausschalten();
     }
   }
-  led(p);
-  if (akkuBis > jetzt) anzeige::akkuZeigen(akku);
-  else anzeige::pfeil(p, akku, blink);
+  // Ton und Blinken: Ankündigung 1× (Bild einmal umgekehrt), auf den letzten Metern blinkt es
+  pn::Signal sig = melder.schritt(p);
+  ton::spielen(sig);
+  if (sig == pn::Signal::ANKUENDIGUNG) gruenBis = jetzt + 400;
+  const bool kurz = pn::Melder::jetztPhase(p);
+  const bool rot = p.art == pn::Anzeige::ABSEITS || p.art == pn::Anzeige::WENDEN;
+  led(rot, (kurz && blink) || gruenBis > jetzt);
+  const bool invers = sig == pn::Signal::ANKUENDIGUNG || ((kurz || p.art == pn::Anzeige::ABSEITS) && blink);
+  if (tonBis > jetzt) {
+    // „Ton an/aus“ noch stehen lassen
+  } else if (akkuBis > jetzt) anzeige::akkuZeigen(akku);
+  else anzeige::pfeil(p, akku, invers);
 
   funk::Status s;
   s.akku = akku < 0 ? 0 : akku;

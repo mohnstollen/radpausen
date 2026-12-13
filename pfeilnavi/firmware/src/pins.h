@@ -26,6 +26,9 @@
 #define PIN_LED_ROT 4     // RGB-LED, LOW = an
 #define PIN_LED_GRUEN 16
 #define PIN_LED_BLAU 17
+#ifndef PIN_TON
+#define PIN_TON 26        // Stecker „SPEAK“ (2-polig, 1,25 mm): Lautsprecher 8 Ω über den Verstärker der Platine
+#endif
 
 #else
 // Seeed XIAO ESP32-C3 (in Klammern die Beschriftung)
@@ -42,4 +45,7 @@
 #define PIN_SCK 8         // (D8) Anzeige CLK
 #define PIN_MOSI 10       // (D10) Anzeige DI / SDA
 #define PIN_LED_ROT -1
+#ifndef PIN_TON
+#define PIN_TON -1        // frei wäre nur D0 (GPIO 2, Strapping-Pin): Piezo-Summer mit -DPIN_TON=2
+#endif
 #endif

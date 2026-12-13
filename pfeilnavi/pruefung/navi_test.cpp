@@ -147,6 +147,17 @@ int main(int argc, char** argv) {
       smax = fmaxf(smax, x.fs);
     }
     PRUEFE(links && rechts && ziel, "links %d rechts %d Ziel %d", links, rechts, ziel);
+    // Ton/Blinken: je Abzweig einmal ankündigen und einmal „jetzt“, am Ende Ziel
+    Melder m;
+    int n[5] = {0};
+    float jetztBei[2] = {-1, -1};
+    for (auto& x : w) {
+      Signal s = m.schritt(x.p);
+      n[(int)s]++;
+      if (s == Signal::JETZT && x.p.idx < 2) jetztBei[x.p.idx] = R.h[x.p.idx].s - x.s;
+    }
+    PRUEFE(n[1] == 2 && n[2] == 2 && n[3] == 0 && n[4] == 1, "Signale: %d Ankündigung, %d jetzt, %d abseits, %d Ziel", n[1], n[2], n[3], n[4]);
+    for (float b : jetztBei) PRUEFE(b > 10 && b < 35, "„jetzt“ %.0f m vor dem Abzweig", b);
   }
 
   /* ---------- Schnell (36 km/h): Ankündigung 30 s vorher, also 300 m ---------- */
@@ -173,6 +184,13 @@ int main(int argc, char** argv) {
       if (p.art != Anzeige::ABSEITS) n = i;
     }
     PRUEFE(p.art == Anzeige::ABSEITS, "abseits erkannt: %s", name(p.art));
+    {
+      Melder m;  // ein Abseits-Ton beim Verlassen, nicht bei jedem Fix
+      int a = 0;
+      Pfeil q;
+      for (int i = 0; i < 6; i++) { q.art = i < 2 ? Anzeige::FOLGEN : i == 4 ? Anzeige::WENDEN : Anzeige::ABSEITS; a += m.schritt(q) == Signal::ABSEITS; }
+      PRUEFE(a == 1, "%d Abseits-Signale statt 1", a);
+    }
     PRUEFE(n <= 10, "abseits erst nach %d Fixen", n);
     PRUEFE(fabsf(p.winkel) > 135, "Pfeil zurück zur Route: %.0f°", p.winkel);  // Route liegt hinter uns
     // zurück auf die Route → wieder folgen
@@ -234,13 +252,19 @@ int main(int argc, char** argv) {
     Navi nv;
     nv.route(&R);
     auto w = fahren(nv, 0, R.laenge(), 7, 4);
-    int abzweig = 0, schlecht = 0;
+    int abzweig = 0, schlecht = 0, jetzt = 0, an = 0, abbiegen = 0;
+    Melder m;
+    for (int i = 0; i < R.nh; i++) if (R.h[i].art != GERADE && R.h[i].art != ZIEL) abbiegen++;
     for (auto& x : w) {
       PRUEFE(x.p.art != Anzeige::ABSEITS && x.p.art != Anzeige::WENDEN, "%s bei %.0f m: %s", datei, x.s, name(x.p.art));
       if (x.s < R.laenge() - 30) PRUEFE(fabsf(x.fs - x.s) < 20, "%s: Fortschritt %.0f statt %.0f", datei, x.fs, x.s);
       if (x.p.art == Anzeige::ABZWEIG) abzweig++;
+      Signal s = m.schritt(x.p);
+      if (s == Signal::JETZT) jetzt++;
+      if (s == Signal::ANKUENDIGUNG) an++;
       if (x.p.art == Anzeige::FOLGEN && fabsf(x.p.winkel) > 60) schlecht++;
     }
+    PRUEFE(jetzt == abbiegen && an >= abbiegen - 2 && an <= abbiegen, "%s: %d Abzweige, %d× jetzt, %d Ankündigungen", datei, abbiegen, jetzt, an);
     PRUEFE(schlecht < (int)w.size() / 50, "%s: %d wilde Folge-Pfeile", datei, schlecht);
     PRUEFE(w.back().p.art == Anzeige::ZIEL, "%s: Ziel", datei);
     if (!strcmp(datei, "stadt.bin")) {

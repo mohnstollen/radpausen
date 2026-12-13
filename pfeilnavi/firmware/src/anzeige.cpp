@@ -286,12 +286,11 @@ void beginnen() {
   g.setTextWrap(false);
 }
 
-void pfeil(const pn::Pfeil& p, int akku, bool blink) {
+void pfeil(const pn::Pfeil& p, int akku, bool invers) {
   using pn::Anzeige;
-  // Abseits blinkt (Farben tauschen), sonst normal
-  bool tausch = p.art == Anzeige::ABSEITS && blink;
-  vg = tausch ? HG : VG;
-  hg = tausch ? VG : HG;
+  // invers: Farben tauschen – so blinkt es abseits und kurz vor dem Abzweig (main.cpp)
+  vg = invers ? HG : VG;
+  hg = invers ? VG : HG;
   loeschen();
   switch (p.art) {
     case Anzeige::FOLGEN:

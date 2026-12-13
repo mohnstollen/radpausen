@@ -7,7 +7,7 @@
 
 namespace anzeige {
 void beginnen();
-void pfeil(const pn::Pfeil& p, int akku, bool blink);  // akku in %, < 0 = unbekannt
+void pfeil(const pn::Pfeil& p, int akku, bool invers);  // akku in %, < 0 = unbekannt; invers = Farben getauscht
 void meldung(const char* zeile1, const char* zeile2 = nullptr);
 void fortschritt(float anteil);                       // Route wird empfangen
 void akkuZeigen(int prozent);
