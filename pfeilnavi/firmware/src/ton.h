@@ -5,7 +5,7 @@
 
 namespace ton {
 void beginnen();
-void spielen(pn::Signal s);  // Ankündigung: 1× kurz · jetzt: 2× hoch · abseits: tief, lang · Ziel: Dreiklang
+void spielen(pn::Signal s);  // Ankündigung: 1× kurz · jetzt: 3× hoch · abseits: tief, lang · Ziel: Dreiklang
 void weiter();               // in jeder Schleife aufrufen
 bool an();                   // Ton ein/aus (bleibt gespeichert)
 void umschalten();
