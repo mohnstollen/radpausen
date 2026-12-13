@@ -63,6 +63,25 @@ vor dem Kauf prüfen. Die Shops sind Beispiele.
 | 13 | Filament: PETG oder ASA (Gehäuse), TPU 95A (Dichtung, Tasterkappe, USB-Stopfen) | – | vorhanden | – | ASA hält UV besser aus |
 | *opt.* | Garmin-kompatible Out-Front-Halterung | 1 | 10–35 € | z. B. [SRAM Out-Front](https://www.mantel.com/at/sram-out-front-lenkerhalterung) (19,79 €), [Garmin MTB-Halterung](https://www.bike-discount.de/en/garmin-edge-mountain-bike-mount) (31,99 €) | Dafür eine Quarter-Turn-Platte unters Gehäuse drucken, z. B. [Printables 1277460](https://www.printables.com/model/1277460-garmin-quarter-turn-mount) (Lizenz prüfen) |
 
+### GPS: Alternativen
+
+Die Firmware spricht mehrere GPS-Chips an. Sie sendet beim Start die Befehle für alle
+Chips, und jeder übergeht die fremden. Wichtig ist eine **Keramik-/Patchantenne**, die im
+Gehäuse nach oben zeigt.
+
+| Modul | Chip, Systeme | Größe | Strom | Schlafen im Aus | Bewertung |
+|---|---|---|---|---|---|
+| HGLRC M100 Mini (oben) | u-blox M10, GPS+Galileo+BeiDou+GLONASS | 15 × 15 mm, Antenne drauf | ~15–20 mA | ja (Backup, wacht über UART) | am besten, hat ein Fahrrad-Modell |
+| **Beitian BN-220** / BN-180 | u-blox M8 (M8030), GPS+GLONASS(+Galileo) | 22 × 20 × 6 mm bzw. 18 × 18 mm, Antenne drauf | ~25 mA | ja | **beste Alternative**: Drohnen-Modul, bei Amazon (Readytosky, Beitian) um 13–17 €, 3–5,5 V. Passt mit `gps = [22.5, 20.5, 6.5]` ins Gehäuse. Fälschungen gibt es, also Bewertungen lesen |
+| **Quectel L86-M33** | MediaTek MT3333, GPS+GLONASS | 18,4 × 18,4 × 6,5 mm, Antenne drauf | ~20–25 mA | ja (Standby, wacht über UART) | gut und bei [Reichelt](https://www.reichelt.de/de/de/shop/produkt/gps-modul_uart_22-148dbm_-165dbm_18_4x18_4x6_45mm-376518) für 14,75 € ab Lager. Aber ein **SMD-Modul** (LCC, Lötpads am Rand), 3,0–4,3 V: Litzen an VCC, V_BCKP (mit VCC verbinden), GND, TXD, RXD löten. Machbar, aber fummelig |
+| ATGM336H | AT6558/AT6668, GPS+BeiDou | Platine ~13 × 16 mm, Antenne meist extern (IPEX, Patch 18–25 mm) | ~25 mA | **nein** (kein bekannter Schlafbefehl) | geht, günstig (Amazon, 2 Stück um 10 €). Im Aus läuft es weiter: am XIAO mit dem Schiebeschalter ausschalten, am CYD die Powerbank abziehen. Spannung der Platine prüfen: manche wollen 5 V (dann nur am CYD/USB) |
+| GY-NEO6MV2 / GY-GPS6MV2 | u-blox NEO-6M, **nur GPS** | Platine 36 × 24 mm, Patch 25 × 25 mm am Kabel | ~40–45 mA | nur angehalten (NEO-6 wacht nicht über UART auf) | für einen **Probeaufbau mit dem CYD** in Ordnung, z. B. [roboter-bausatz.de](https://www.roboter-bausatz.de/p/neo-6m-gps-modul-neo6mv2-fuer-arduino) (7,88 €, laut Shop ohne Antenne – beim Kauf auf „mit Antenne“ achten) oder AZ-Delivery bei Amazon. Für das Lenker-Gerät zu groß und durstig. Nur GPS heißt: zwischen hohen Häusern öfter ungenau, erster Fix dauert länger. Viele Chips sind nachgemacht |
+
+Was das für die Bedienung heißt: Mit den Modulen ohne echten Schlaf (NEO-6M, ATGM336H) braucht
+das Gerät im „Aus“ 25–45 mA. Bei einem 1000-mAh-Akku ist er dann nach ein bis zwei Tagen leer,
+der Schiebeschalter ist also Pflicht. Das Fahrrad-Modell kennt nur der M10. Bei den anderen nimmt
+die Firmware das Modell „Auto“ (u-blox) oder lässt die Voreinstellung (ATGM336H, Quectel).
+
 **Summe ohne Werkzeug:**
 - Variante „sharp“: etwa 70–80 €.
 - Variante „rund“: etwa 45–55 €.
@@ -121,7 +140,7 @@ Statt des Sattels geht eine Garmin-Halterung: `halter_an = false` setzen und ein
 ## Variante CYD
 
 Das „Cheap Yellow Display“ (ESP32-2432S028R) bringt ESP32 und Anzeige auf einer Platine mit: 2,8″,
-320 × 240 Pixel, resistiver Touch, Lichtsensor, RGB-LED und SD-Steckplatz. Dazu kommt nur das GPS.
+320 × 240 Pixel, resistiver Touch, Lichtsensor, RGB-LED und SD-Steckplatz. Dazu kommt nur das GPS. Für den Probeaufbau reicht auch ein NEO-6M- oder ATGM336H-Modul (siehe [GPS: Alternativen](#gps-alternativen)), denn Größe und Strom spielen am CYD mit Powerbank kaum eine Rolle.
 Für einen ersten Prototyp ist das ideal. Für das kleine Endgerät bleibt die XIAO-Variante besser,
 weil sie sparsamer ist, in der Sonne besser lesbar und kleiner.
 
@@ -246,6 +265,7 @@ npx playwright test tests/pfeilnavi.spec.js          # Sendeseite mit nachgebild
 - **Auf echter Hardware ausprobieren:**
   - Baudrate des GPS (die Firmware sucht sie selbst)
   - ob das Fahrrad-Modell des M10 angenommen wird
+  - andere GPS-Chips: ob die Befehle für NEO-6M, ATGM336H und Quectel greifen (`pio device monitor` zeigt, welche Sätze ankommen)
   - MTU bei Chrome auf Android
   - Stromverbrauch messen
 - **Strom sparen:** automatischen Light-Sleep (`esp_pm`) zusammen mit NimBLE einschalten und den Energiesparmodus des GPS nutzen. Damit sollten deutlich mehr als 20 h drin sein.

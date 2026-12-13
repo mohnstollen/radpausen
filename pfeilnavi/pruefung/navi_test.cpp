@@ -101,6 +101,32 @@ int main(int argc, char** argv) {
     PRUEFE(n == 8 + 4 + 6 + 5 * 5 && b[2] == 0x06 && b[3] == 0x8A, "CFG-VALSET Länge %zu", n);
     n = ubx::schlafen(b);
     PRUEFE(n == 24 && b[2] == 0x02 && b[3] == 0x41 && b[6 + 8] == 0x06 && b[6 + 12] == 0x08, "PMREQ");
+    // Ältere u-blox (NEO-6M, BN-220): bekannte Bytefolgen aus Foren/u-center
+    uint8_t c[128];
+    n = ubx::alteEinstellungen(c);
+    const uint8_t gsvAus[] = {0xB5, 0x62, 0x06, 0x01, 0x03, 0x00, 0xF0, 0x03, 0x00, 0xFD, 0x15};
+    PRUEFE(n == 4 * 11 + 44 && !memcmp(c, gsvAus, 11) && c[44 + 3] == 0x24 && c[44 + 8] == 4, "alte UBX-Einstellungen (%zu Byte)", n);
+    const uint8_t stopp[] = {0xB5, 0x62, 0x06, 0x04, 0x04, 0x00, 0x00, 0x00, 0x08, 0x00, 0x16, 0x74};
+    const uint8_t start[] = {0xB5, 0x62, 0x06, 0x04, 0x04, 0x00, 0x00, 0x00, 0x09, 0x00, 0x17, 0x76};
+    PRUEFE(ubx::gnss(false, c) == 12 && !memcmp(c, stopp, 12), "CFG-RST GNSS anhalten");
+    PRUEFE(ubx::gnss(true, c) == 12 && !memcmp(c, start, 12), "CFG-RST GNSS starten");
+    // NMEA-Befehle: Prüfsummen wie in den Datenblättern (Adafruit PMTK, CASIC-Beispiele)
+    char s[96];
+    const char* soll2[][2] = {{"PMTK220,1000", "$PMTK220,1000*1F\r\n"},
+                              {"PMTK314,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0", "$PMTK314,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0*28\r\n"},
+                              {"PMTK161,0", "$PMTK161,0*28\r\n"},
+                              {"PCAS03,1,0,0,0,1,0,0,0,0,0,,,0,0", "$PCAS03,1,0,0,0,1,0,0,0,0,0,,,0,0*02\r\n"}};
+    for (auto& z : soll2) {
+      ubx::satz(z[0], s);
+      PRUEFE(!strcmp(s, z[1]), "Satz %s", s);
+    }
+    int saetze = 0;
+    for (auto l : {ubx::NMEA_EINSTELLUNGEN, ubx::NMEA_SCHLAFEN})
+      for (; *l; l++) {
+        saetze++;
+        PRUEFE(ubx::satz(*l, s) < sizeof s, "zu lang: %s", *l);
+      }
+    PRUEFE(saetze == 5, "%d NMEA-Befehle", saetze);
   }
 
   /* ---------- Format ---------- */
