@@ -133,8 +133,12 @@ int main(int argc, char** argv) {
     for (auto& x : w) {
       PRUEFE(x.p.art != Anzeige::ABSEITS && x.p.art != Anzeige::WENDEN, "bei %.0f m: %s", x.s, name(x.p.art));
       if (x.p.art == Anzeige::ABZWEIG) {
-        if (x.p.hinweis == LINKS) { links = true; PRUEFE(x.s > R.h[0].s - 85 && x.s < R.h[0].s + 15, "links zu früh/spät bei %.0f", x.s); }
-        if (x.p.hinweis == RECHTS) { rechts = true; PRUEFE(x.s > R.h[1].s - 85 && x.s < R.h[1].s + 15, "rechts bei %.0f", x.s); }
+        // Ankündigung ab 250 m, mit Entfernung, die zum echten Abstand passt
+        const Hinweis& h = R.h[x.p.hinweis == LINKS ? 0 : 1];
+        if (x.p.hinweis == LINKS && !links) { links = true; PRUEFE(x.s < h.s - 235, "links erst %.0f m vorher angekündigt", h.s - x.s); }
+        if (x.p.hinweis == RECHTS && !rechts) { rechts = true; PRUEFE(x.s < h.s - 235, "rechts erst %.0f m vorher angekündigt", h.s - x.s); }
+        PRUEFE(x.s > h.s - 260 && x.s < h.s + 15, "Abzweig zu früh/spät bei %.0f", x.s);
+        PRUEFE(fabsf(x.p.bis - fmaxf(0, h.s - x.s)) < 12, "Entfernung %.0f statt %.0f", x.p.bis, h.s - x.s);
       }
       if (x.p.art == Anzeige::FOLGEN && (fabsf(x.s - R.h[0].s) > 100 && fabsf(x.s - R.h[1].s) > 100))
         PRUEFE(fabsf(x.p.winkel) < 15, "geradeaus bei %.0f m: %.0f°", x.s, x.p.winkel);
@@ -143,6 +147,16 @@ int main(int argc, char** argv) {
       smax = fmaxf(smax, x.fs);
     }
     PRUEFE(links && rechts && ziel, "links %d rechts %d Ziel %d", links, rechts, ziel);
+  }
+
+  /* ---------- Schnell (36 km/h): Ankündigung 30 s vorher, also 300 m ---------- */
+  {
+    Navi nv;
+    nv.route(&R);
+    auto w = fahren(nv, 0, R.h[0].s, 10, 3);
+    float erst = -1;
+    for (auto& x : w) if (x.p.art == Anzeige::ABZWEIG && erst < 0) erst = R.h[0].s - x.s;
+    PRUEFE(erst > 285 && erst < 315, "bei 36 km/h %.0f m vorher angekündigt", erst);
   }
 
   /* ---------- Abseits: bei 500 m nach Süden abbiegen ---------- */

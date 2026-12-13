@@ -26,11 +26,11 @@ int main(int argc, char** argv) {
   };
   z("1_folgen", Anzeige::FOLGEN, -12);
   z("2_stand", Anzeige::FOLGEN, 20, GERADE, true);
-  z("3_links", Anzeige::ABZWEIG, -90, LINKS, false, 0, 60);
-  z("4_leicht_rechts", Anzeige::ABZWEIG, 40, LEICHT_R, false, 0, 30);
+  z("3_links", Anzeige::ABZWEIG, -90, LINKS, false, 0, 183);
+  z("4_leicht_rechts", Anzeige::ABZWEIG, 40, LEICHT_R, false, 0, 1240);
   z("5_scharf_links", Anzeige::ABZWEIG, -140, SCHARF_L, false, 0, 10);
-  z("6_kreisel", Anzeige::ABZWEIG, 90, KREISEL, false, 2, 50);
-  z("7_wenden", Anzeige::WENDEN, 180, WENDE);
+  z("6_kreisel", Anzeige::ABZWEIG, 90, KREISEL, false, 2, 62);
+  z("7_wenden", Anzeige::ABZWEIG, 180, WENDE, false, 0, 430);
   z("8_abseits", Anzeige::ABSEITS, 150);
   z("9_ziel_akku", Anzeige::ZIEL, 0, ZIEL);
   jetzt = 1000; z("a_sucht", Anzeige::WARTE_GPS, 0);

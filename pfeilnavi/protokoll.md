@@ -71,7 +71,7 @@ Einmal je GPS-Fix (1 Hz):
 1. **Position auf der Route:** Gesucht wird nur von 30 m hinter bis 300 m vor dem letzten Fortschritt. So bleiben Schleifen, Kreuzungen und Hin- und Rückweg auf derselben Straße richtig. Abschnitte gegen die Fahrtrichtung bekommen 15 m Aufschlag. Ganz am Anfang wird überall gesucht; von fast gleich guten Treffern gewinnt der erste.
 2. **Abseits:** Liegt man 3 Fixe lang mehr als 40 m von der Route entfernt, ist man abseits. Der Pfeil zeigt dann auf einen Punkt 25 m hinter dem nächsten Routenpunkt und blinkt. Ist man woanders wieder auf der Route (Abkürzung), springt der Fortschritt dorthin.
 3. **Wenden:** 5 Fixe lang mehr als 120° gegen die Route ergeben das Wendesymbol.
-4. **Abzweig:** Der Abbiegepfeil erscheint ab max(80 m, 12 s Fahrt) vor dem Abzweig und bleibt 10 m danach stehen. Ein Balken darunter füllt sich bis zum Abzweig.
+4. **Abzweig:** Der Abbiegepfeil erscheint ab max(250 m, 30 s Fahrt) vor dem Abzweig (`vorlaufMin`, `vorlaufSek`) und bleibt 10 m danach stehen. Daneben (quer) bzw. darunter steht die Entfernung `bis`: unter 200 m auf 10 m gerundet, bis 1 km auf 50 m, darüber „1,2 km“, unter 25 m „jetzt“. Liegen zwei Abzweige enger als der Vorlauf, folgt der zweite direkt nach dem ersten.
 5. **Folgen:** Sonst zeigt ein gerader Pfeil auf den Punkt 40 m voraus, bezogen auf die Fahrtrichtung, geglättet.
 6. **Fahrtrichtung:** Sie kommt vom GPS und ist erst ab 1,5 m/s brauchbar. Im Stand bleibt die letzte Richtung, und der Pfeil wird hohl gezeichnet. Ohne Fix (Tunnel) bleibt der letzte Pfeil ebenfalls hohl.
 7. **Ziel:** 25 m vor dem Ende erscheint die Zielflagge.

@@ -63,6 +63,14 @@ static void zeigen() { lcd.refresh(); }  // auch ohne Änderung ≥ 1×/s: hält
 #endif
 #endif
 static const int TS = H >= 200 ? 2 : 1;  // Schriftgröße mit der Anzeige mitwachsen lassen
+// Entfernung zum Abzweig: große, gut lesbare Schrift unten im Bild
+#include <Fonts/FreeSansBold18pt7b.h>
+#include <Fonts/FreeSansBold24pt7b.h>
+static const bool QUER = B > H * 1.2f;       // Querformat (CYD): Entfernung rechts neben dem Pfeil
+static const GFXfont* ZAHL = H >= 200 && !QUER ? &FreeSansBold24pt7b : &FreeSansBold18pt7b;
+static const int BAND = H >= 200 ? 46 : 32;  // Höhe des Streifens für die Entfernung
+static int HA = H;                            // Höhe, die der Pfeil nutzen darf
+static int CXA = B / 2;                       // waagerechte Mitte des Pfeils
 
 namespace anzeige {
 
@@ -128,30 +136,30 @@ static void abzweig(float w) {
   if (w > 150) w = 150;
   if (w < -150) w = -150;
   const bool scharf = fabsf(w) > 110;  // Knick höher, sonst läuft der Arm in den Stiel
-  const float cx = B / 2, cy = H * (scharf ? 0.32f : 0.55f), r = H * 0.36f, d = H * 0.11f;
+  const float cx = CXA, cy = HA * (scharf ? 0.32f : 0.55f), r = HA * 0.36f, d = HA * 0.11f;
   const float l = r * (scharf ? 0.95f : 0.85f);
   float ex = cx + sinf(w * GRAD) * l, ey = cy - cosf(w * GRAD) * l;
-  linie(cx, H - d, cx, cy, d, vg);
+  linie(cx, HA - d, cx, cy, d, vg);
   linie(cx, cy, ex, ey, d, vg);
   spitze(ex, ey, w, d * 1.7f, vg);
 }
 
 static void wenden() {
-  const float cx = B / 2, d = H * 0.11f, rr = B * 0.16f, oben = H * 0.38f;
-  linie(cx + rr, H - d, cx + rr, oben, d, vg);
+  const float cx = CXA, d = HA * 0.11f, rr = fminf(B * 0.16f, HA * 0.22f), oben = HA * 0.38f;
+  linie(cx + rr, HA - d, cx + rr, oben, d, vg);
   for (int a = 0; a < 180; a += 10) {  // Bogen oben
     float a0 = a * GRAD, a1 = (a + 10) * GRAD;
     linie(cx + cosf(a0) * rr, oben - sinf(a0) * rr, cx + cosf(a1) * rr, oben - sinf(a1) * rr, d, vg);
   }
-  linie(cx - rr, oben, cx - rr, H * 0.62f, d, vg);
-  spitze(cx - rr, H * 0.62f + d, 180, d * 1.7f, vg);
+  linie(cx - rr, oben, cx - rr, HA * 0.62f, d, vg);
+  spitze(cx - rr, HA * 0.62f + d, 180, d * 1.7f, vg);
 }
 
 static void kreisel(float w, int nr) {
-  const float cx = B / 2, cy = H * 0.45f, rr = H * 0.17f, d = H * 0.09f;
+  const float cx = CXA, cy = HA * 0.45f, rr = HA * 0.17f, d = HA * 0.09f;
   g.fillCircle(cx, cy, rr + d / 2, vg);
   g.fillCircle(cx, cy, rr - d / 2, hg);
-  linie(cx, H - d, cx, cy + rr, d, vg);
+  linie(cx, HA - d, cx, cy + rr, d, vg);
   float sx = cx + sinf(w * GRAD) * rr, sy = cy - cosf(w * GRAD) * rr;
   float ex = cx + sinf(w * GRAD) * rr * 2.1f, ey = cy - cosf(w * GRAD) * rr * 2.1f;
   linie(sx, sy, ex, ey, d, vg);
@@ -159,7 +167,7 @@ static void kreisel(float w, int nr) {
   if (nr > 0) {
     char t[4];
     snprintf(t, sizeof t, "%d", nr);
-    text(t, cx, cy, 3 * TS);
+    text(t, cx, cy, max(1, (int)((rr - d / 2) * 1.5f / 8)));  // Ziffer passt in den Ring
   }
 }
 
@@ -173,13 +181,43 @@ static void ziel() {
   g.drawRect(x0, y0, 4 * f, 3 * f, vg);
 }
 
-// Balken unten: wie nah der Abzweig ist (voll = jetzt)
-static void naehe(float bis, float vorlauf) {
-  if (vorlauf <= 0) return;
-  float a = 1 - fminf(1, bis / vorlauf);
-  int b = B * 0.6f, x = (B - b) / 2, hb = 5 * TS, y = H - hb - 1;
-  g.drawRect(x, y, b, hb, vg);
-  g.fillRect(x, y, (int)(b * a), hb, vg);
+// Entfernung bis zum Abzweig, unten in großer Schrift. Gerundet, damit die Zahl nicht flattert:
+// unter 200 m auf 10 m, darunter … bis 1 km auf 50 m, sonst „1,2 km“; die letzten Meter „jetzt“.
+static void entfernungText(float bis, char* s, size_t n) {
+  int m = (int)(bis + 0.5f);
+  if (m < 25) snprintf(s, n, "jetzt");
+  else if (m < 200) snprintf(s, n, "%d m", (m + 5) / 10 * 10);
+  else if (m < 1000) snprintf(s, n, "%d m", (m + 25) / 50 * 50);
+  else snprintf(s, n, "%d,%d km", m / 1000, (m % 1000 + 50) / 100 % 10);
+}
+
+// Abbiegepfeil mit Entfernung. Hochkant: Zahl unten, Pfeil darüber. Quer: Zahl rechtsbündig
+// neben dem Pfeil, der Pfeil nimmt die Breite links davon (er ist etwa 1,1× so breit wie hoch).
+static void abbiegen(const pn::Pfeil& p) {
+  char s[16];
+  entfernungText(p.bis, s, sizeof s);
+  int16_t x1, y1;
+  uint16_t w, h;
+  g.setFont(ZAHL);
+  g.setTextSize(1);
+  g.setTextColor(vg);
+  g.getTextBounds(s, 0, 0, &x1, &y1, &w, &h);
+  if (QUER) {
+    const int frei = B - (int)w - 10;
+    HA = min(H, (int)(frei / 1.1f));
+    CXA = frei / 2;
+    g.setCursor(B - 6 - (int)w - x1, H / 2 - (int)h / 2 - y1);
+  } else {
+    HA = H - BAND;
+    g.setCursor(B / 2 - (int)w / 2 - x1, H - 4 - (h + y1));
+  }
+  g.print(s);
+  g.setFont(nullptr);
+  if (p.hinweis == pn::WENDE) wenden();
+  else if (p.hinweis == pn::KREISEL) kreisel(p.winkel, p.nr);
+  else abzweig(p.winkel);
+  HA = H;
+  CXA = B / 2;
 }
 
 static void akkuKlein(int p) {
@@ -261,10 +299,7 @@ void pfeil(const pn::Pfeil& p, int akku, bool blink) {
       gerade(p.winkel, p.unsicher);
       break;
     case Anzeige::ABZWEIG:
-      if (p.hinweis == pn::WENDE) wenden();
-      else if (p.hinweis == pn::KREISEL) kreisel(p.winkel, p.nr);
-      else abzweig(p.winkel);
-      naehe(p.bis, p.vorlauf);
+      abbiegen(p);
       break;
     case Anzeige::WENDEN:
       wenden();

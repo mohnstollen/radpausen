@@ -63,12 +63,12 @@ struct Pfeil {
   uint8_t hinweis = GERADE;  // bei ABZWEIG/ZIEL: Art
   uint8_t nr = 0;            // Ausfahrt im Kreisverkehr
   float bis = 0;             // ABZWEIG: Meter bis zum Abzweig, ABSEITS: Abstand zur Route
-  float vorlauf = 0;         // ABZWEIG: ab dieser Entfernung wurde er angezeigt (für den Balken)
+  float vorlauf = 0;         // ABZWEIG: ab dieser Entfernung wird er angezeigt
 };
 
 struct Parameter {
-  float vorlaufMin = 80;   // m: so früh wird ein Abzweig mindestens angekündigt …
-  float vorlaufSek = 12;   // … bzw. so viele Sekunden Fahrt vorher
+  float vorlaufMin = 250;  // m: so früh wird ein Abzweig mindestens angekündigt (mit Entfernung) …
+  float vorlaufSek = 30;   // … bzw. so viele Sekunden Fahrt vorher, wenn das mehr ist
   float nachlauf = 10;     // m: so lange nach dem Abzweig bleibt der Pfeil stehen
   float abseits = 40;      // m Abstand zur Route, ab dem man abseits ist
   int abseitsFixe = 3;     // … für so viele Fixe hintereinander

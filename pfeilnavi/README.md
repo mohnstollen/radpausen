@@ -13,7 +13,7 @@ Navigationskern, Routenformat und Sendeseite sind auf dem Rechner getestet.
 Von links oben nach rechts unten:
 - **folgen:** Der Pfeil zeigt 40 m voraus.
 - **stand:** Hohl, weil die Richtung unsicher ist.
-- **Abzweige:** links, leicht rechts, scharf links, Kreisverkehr. Der Balken darunter füllt sich bis zum Abzweig.
+- **Abzweige:** links, leicht rechts, scharf links, Kreisverkehr, Wenden. Der Abbiegepfeil erscheint ab 250 m vor dem Abzweig, bei schneller Fahrt früher (30 s Fahrzeit, bei 36 km/h also 300 m), und zeigt die Entfernung als Zahl: über 200 m in 50-m-Schritten, darunter in 10-m-Schritten, die letzten 25 m „jetzt“. Zwischen den Abzweigen steht der gerade Pfeil.
 - **wenden**
 - **abseits:** Der Pfeil zeigt zurück zur Route und blinkt.
 - **Ziel:** Rechts oben das Akku-Symbol, wenn er knapp wird.
