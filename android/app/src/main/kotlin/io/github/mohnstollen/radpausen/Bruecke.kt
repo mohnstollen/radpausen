@@ -22,11 +22,15 @@ class Bruecke(
     private val karten: Karten,
     private val routing: Routing,
     private val bsc: Bsc300Sender,
+    private val update: Aktualisierung,
 ) {
-    /** {"version":"1.12","web":"https://…/radpausen/","kacheln":"/karte/{z}/{x}/{y}.pbf"} */
+    /** {"version":"1.12","nr":12,"repo":"owner/name","debug":false,"web":"https://…/radpausen/","kacheln":"/karte/{z}/{x}/{y}.pbf"} */
     @JavascriptInterface
     fun config(): String = JSONObject()
         .put("version", BuildConfig.VERSION_NAME)
+        .put("nr", BuildConfig.VERSION_CODE)
+        .put("repo", BuildConfig.REPO)
+        .put("debug", BuildConfig.DEBUG)
         .put("web", BuildConfig.WEB)
         .put("kacheln", "/karte/{z}/{x}/{y}.pbf")
         .toString()
@@ -151,4 +155,19 @@ class Bruecke(
 
     @JavascriptInterface
     fun bsc300Abbrechen() = bsc.abbrechen()
+
+    /**
+     * App-Update laden und installieren: {"url":"https://github.com/…/releases/download/app-1.N/radpausen.apk","sha256":"…","nr":N}.
+     * Rückgabe sofort: Fehlermeldung oder "". Fortschritt meldet window.rpUpdate({phase,text,anteil}).
+     */
+    @JavascriptInterface
+    fun updateLaden(auftrag: String): String = try {
+        val j = JSONObject(auftrag)
+        update.laden(j.getString("url"), j.optString("sha256"), j.getInt("nr"))
+    } catch (e: Exception) {
+        e.message ?: "Ungültiger Auftrag"
+    }
+
+    @JavascriptInterface
+    fun updateAbbrechen() = update.abbrechen()
 }

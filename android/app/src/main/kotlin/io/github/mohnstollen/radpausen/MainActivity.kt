@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var karten: Karten
     private lateinit var routing: Routing
     private lateinit var bsc: Bsc300Sender
+    private lateinit var update: Aktualisierung
     private var bscWartend: Bsc300Sender.Auftrag? = null
     private var geladen = false
     private val wartendeGpx = AtomicReference<String?>(null)
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
         karten = Karten.von(this)
         routing = Routing(this)
         bsc = Bsc300Sender(this)
+        update = Aktualisierung(applicationContext)
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
 
         // Statusleiste in der Farbe der Kopfzeile, unten in der Farbe der Leiste „Karte | Liste“
@@ -169,8 +171,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        web.addJavascriptInterface(Bruecke(this, karten, routing, bsc), "RadpausenAndroid")
+        web.addJavascriptInterface(Bruecke(this, karten, routing, bsc, update), "RadpausenAndroid")
         bsc.meldung = { j -> bscMelden(j) }
+        update.meldung = { j -> runOnUiThread { if (geladen) web.evaluateJavascript("window.rpUpdate&&rpUpdate($j)", null) } }
         karten.aenderung = {
             runOnUiThread { if (geladen) web.evaluateJavascript("window.rpKartenGeaendert&&rpKartenGeaendert()", null) }
         }
@@ -212,6 +215,7 @@ class MainActivity : ComponentActivity() {
         routing.fertig = null
         routing.trennen()
         bsc.meldung = null
+        update.meldung = null
         if (bsc.laeuft) bsc.abbrechen()
         web.destroy()
         super.onDestroy()

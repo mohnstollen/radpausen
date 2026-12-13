@@ -67,6 +67,12 @@ Vektorkarten zum Herunterladen – ähnlich wie bei OsmAnd:
 Workflow-Läufe – die Debug-APK daraus lässt sich installieren, aber nicht über eine Version aus
 einem anderen Lauf hinweg aktualisieren.
 
+**Updates:** Die App schaut einmal am Tag bei GitHub nach einer neuen Version und zeigt dann unten
+„Radpausen 1.<Nr> ist da“. *Ansehen* zeigt die Änderungen, *Jetzt aktualisieren* lädt die APK
+(geprüft per SHA-256) und übergibt sie dem Paketinstaller von Android – beim ersten Mal fragt
+Android, ob Radpausen Apps installieren darf. Von Hand: ⚙️ Einstellungen → App → *Nach Updates
+suchen*. Das klappt nur mit Releases, die mit demselben Schlüssel signiert sind.
+
 ### Routenplanung offline (mit BRouter)
 
 Die App plant Radrouten offline über die App [BRouter](https://github.com/abrensch/brouter)
