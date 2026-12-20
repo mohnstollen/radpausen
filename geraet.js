@@ -83,7 +83,7 @@ $('#bscabbr').onclick=()=>{if(laeuft)A.bsc300Abbrechen();else $('#bscdlg').close
 const vorher=window.rpNachRender;
 window.rpNachRender=()=>{
   vorher?.();
-  if(S.track&&!$('#bscsend'))$('#sum').insertAdjacentHTML('beforeend','<div style="margin-top:8px"><button type="button" class="ghost" id="bscsend">🚲 An BSC300 senden</button></div>');
+  if(S.track&&!zuFuss()&&!$('#bscsend'))$('#sum').insertAdjacentHTML('beforeend','<div style="margin-top:8px"><button type="button" class="ghost" id="bscsend">🚲 An BSC300 senden</button></div>');
 };
 $('#sum').addEventListener('click',e=>{if(e.target.closest('#bscsend'))oeffnen()});
 // In den Einstellungen statt der Browser-Seite (Web Bluetooth) den Dialog der App

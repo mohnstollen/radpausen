@@ -524,7 +524,7 @@ const vorher=window.rpNachRender;
 window.rpNachRender=()=>{
   vorher?.();
   if(!wiederGeprueft&&S.track){setTimeout(wiederOeffnen,0)}
-  if(S.track&&!$('#ckstart'))$('#sum').insertAdjacentHTML('beforeend','<div style="margin-top:8px"><button type="button" class="primary" id="ckstart">🚴 Losfahren (Cockpit)</button></div>');
+  if(S.track&&!zuFuss()&&!$('#ckstart'))$('#sum').insertAdjacentHTML('beforeend','<div style="margin-top:8px"><button type="button" class="primary" id="ckstart">🚴 Losfahren (Cockpit)</button></div>');
   if(C.offen&&D&&S.track!==D.t)schliessen();
   else if(C.offen)zeichnen();
 };

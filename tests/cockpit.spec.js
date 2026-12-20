@@ -212,3 +212,18 @@ test('Hinweise aus BRouter-GPX lesen',async({page})=>{
   expect(h).toEqual([[4920000,1020000,'R',88,0],[4930000,1030000,'HL',-140,0],[4950000,1050000,'U',-179,0],[4960000,1060000,'K',-75,3]]);
   expect(await page.evaluate(()=>rpHinweiseAusGpx('kein xml'))).toEqual([]);
 });
+
+test('zu Fuß: kein Cockpit- und kein BSC300-Knopf, schmale Kopfleiste nur mit Symbolen',async({page})=>{
+  await page.setViewportSize({width:360,height:740});
+  await start(page);
+  await gpx(page,'haken.gpx');
+  await page.evaluate(()=>modusSetzen('wandern'));
+  await expect(page.locator('#ckstart')).toHaveCount(0);
+  await expect(page.locator('#bscsend')).toHaveCount(0);
+  // Kopfleiste: GPX nur als Symbol, alle Knöpfe gleich breit, Titel zweizeilig statt abgeschnitten
+  await expect(page.locator('header label.btn span').nth(1)).toBeHidden();
+  const b=await page.locator('header button:visible, header label.btn').evaluateAll(es=>es.map(e=>Math.round(e.getBoundingClientRect().width)));
+  expect(new Set(b).size).toBe(1);
+  await page.evaluate(()=>modusSetzen('rad'));
+  await expect(page.locator('#ckstart')).toBeVisible();
+});
